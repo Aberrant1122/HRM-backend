@@ -17,7 +17,7 @@ test('browser profile caller and password mismatch omit confidential sentinels',
     await page.goto('http://127.0.0.1:13380/admin/employees/'+fixture.ids.employee);
     await page.getByRole('button',{name:'Edit Details',exact:true}).click();await page.locator('#address').fill(sentinel);
     const saved=page.waitForResponse(response=>response.url()===base+'/employee/'+fixture.ids.employee+'/profile'&&response.request().method()==='PUT');
-    await page.getByRole('button',{name:'Save Changes',exact:true}).click();const response=await saved;assert.equal(response.status(),200,await response.text());
+    await page.getByRole('button',{name:'Save Changes',exact:true}).click();const response=await saved;assert.equal(response.status(),200);
     await page.getByText(sentinel,{exact:true}).waitFor();
     await page.getByRole('button',{name:'Edit Details',exact:true}).click();await page.locator('#address').fill(sentinel+'_FAILURE');
     const failure=route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:sentinel+'_FAILURE'})});
