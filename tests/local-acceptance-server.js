@@ -34,12 +34,15 @@ const opts={dialect:'mysql',host:'127.0.0.1',port:13379,logging:false};
   const ids={};
   for(const [role,name] of [['admin','Admin'],['employee','Employee'],['manager','Manager'],['client','Client']]){
     const user=await models.User.create({fullName:'Synthetic '+name,email:role+'@example.invalid',password:'Synthetic-local-123',role,status:'active'});
-    await models.UserInfo.create({userId:user.id,department:'development',position:'Synthetic',cnic:`00000-000000${user.id}-0`,salary:1234,contactNumber:'0000000000'});
+    await models.UserInfo.create({userId:user.id,department:'development',position:'Synthetic',cnic:`00000-000000${user.id}-0`,salary:1234,contactNumber:'0000000000',startDate:'2026-01-01T00:00:00.000Z'});
     ids[role]=user.id;
   }
   await models.Department.findOrCreate({where:{name:'development'},defaults:{description:'Synthetic test department',isActive:true}});
   if(process.env.HRM_PEOPLE_FIXTURES==='1'){
-    for(let i=0;i<26;i++)await models.User.create({fullName:'Zz Pagination '+String(i).padStart(2,'0'),email:`pagination${i}@example.invalid`,role:'employee',status:['active','inactive','suspended'][i%3]});
+    for(let i=0;i<26;i++){
+      const user=await models.User.create({fullName:i===22?'Zz Literal 100%_\\':'Zz Pagination '+String(i).padStart(2,'0'),email:`pagination${i}@example.invalid`,role:'employee',status:['active','inactive','suspended'][i%3]});
+      if(i>=24)await models.UserInfo.create({userId:user.id,department:i===24?'legacy-satellite':'synthetic-research',position:'Synthetic Directory'});
+    }
     await models.Department.create({name:'synthetic-research',isActive:true});
     await models.Department.create({name:'synthetic-closed',isActive:false});
   }
