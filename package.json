@@ -17,7 +17,8 @@
     "test:integrity": "node --test tests/employee-access.test.js tests/integrity.test.js tests/runtime-safety.test.js tests/legacy-uploads.test.js tests/realtime-access.test.js tests/database-config.test.js tests/employee-account-summary.test.js tests/account-activity.test.js",
     "test:frontend-contract": "node --test tests/frontend-invite.test.js",
     "test:mysql9": "node --test tests/mysql9.integration.js",
-    "test:realtime": "node --test tests/realtime-access.test.js"
+    "test:realtime": "node --test tests/realtime-access.test.js",
+    "test:onboarding:mysql9": "node --test tests/onboarding.mysql9.test.js"
   },
   "repository": {
     "type": "git",
