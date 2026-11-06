@@ -22,7 +22,7 @@ test('browser profile caller and password mismatch omit confidential sentinels',
     await page.getByRole('button',{name:'Edit Details',exact:true}).click();await page.locator('#address').fill(sentinel+'_FAILURE');
     const failure=route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:sentinel+'_FAILURE'})});
     await page.route('**/api/employee/*/profile',failure);await page.getByRole('button',{name:'Save Changes',exact:true}).click();
-    await page.getByText(sentinel+'_FAILURE',{exact:true}).waitFor();await page.unroute('**/api/employee/*/profile',failure);
+    await page.locator('[data-sonner-toast]').getByText(sentinel+'_FAILURE',{exact:true}).waitFor();await page.unroute('**/api/employee/*/profile',failure);
     const auth=await browser.newContext();await auth.route('**/*',allow);const passwordPage=await auth.newPage();capture(passwordPage);
     await passwordPage.route('**/api/auth/validate-invite?*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({fullName:'Synthetic invite',email:'invite@example.invalid',role:'employee',companyName:'Synthetic'})}));
     await passwordPage.goto('http://127.0.0.1:13380/set-password?token=QA03_BROWSER_TOKEN_SENTINEL');
