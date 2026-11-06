@@ -23,3 +23,8 @@ HR/Accounts capabilities remain a separate permission decision; account-summary 
 
 Acceptance for the bounded account-summary slice
 Seed more than one page with mixed employee-role statuses plus manager/admin/client controls. Verify global total/buckets reconcile, page changes do not change cards, deactivation moves exactly one active account to inactive, actual configuration changes affect the department count, inactive accounts never become leave counts, unknown states are explicit and unauthorized users are denied. Verify unavailable data is not displayed as zero. Keep changes on separate codex People branches/drafts; do not add them to the security cutover candidate.
+
+
+Priority decision — 6 November 2026
+Security release readiness; People and permissions; HR dashboard; direct-entry employee onboarding/probation; attendance/shifts; leave; payroll/compensation; offboarding; performance; training; policies/communications; consolidated reporting; recruitment and Indeed last.
+Shared documents/letters, approvals, reminders, audit history and exports accompany their owning modules. Direct employee onboarding must work independently of candidate/offer conversion. Recruitment design is preserved for later; recruitment authority/pipeline/Indeed questions are deferred and are not current gates. Existing Railway release plan stays active; metadata/actual-backup evidence is tracked separately from independent development.

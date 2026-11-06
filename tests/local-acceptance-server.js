@@ -46,6 +46,26 @@ const opts={dialect:'mysql',host:'127.0.0.1',port:13379,logging:false};
     await models.Department.create({name:'synthetic-research',isActive:true});
     await models.Department.create({name:'synthetic-closed',isActive:false});
   }
+  if(process.env.HRM_DASHBOARD_FIXTURES==='1'){
+    const other=[];
+    for(const n of [1,2,3])other.push(await models.User.findOne({where:{email:`pagination${n}@example.invalid`}}));
+    if(other.some(user=>!user))throw Error('Dashboard fixtures require People fixtures');
+    const day='2026-01-01';
+    await models.Attendance.bulkCreate([
+      {userId:ids.employee,date:day,status:'present'}, {userId:ids.employee,date:day,status:'present'},
+      {userId:ids.employee,date:day,status:'absent'}, {userId:other[0].id,date:day,status:'absent'},
+      {userId:other[1].id,date:day,status:'leave'}, {userId:other[2].id,date:day,status:'half-day'},
+      ...['admin','manager','client'].map(role=>({userId:ids[role],date:day,status:'present'})),
+    ].map(row=>({...row,clockIn:day+'T08:00:00.000Z'})));
+    const type=await models.LeaveType.create({name:'Synthetic dashboard leave',annual_quota:20});
+    const record=(userId,status,startDate=day,endDate=day,leaveMode='full-day')=>({userId,status,startDate,endDate,leaveTypeId:type.id,totalDays:leaveMode==='half-day'?0.5:1,leaveMode,reason:'Synthetic fixture'});
+    await models.LeaveRequest.bulkCreate([
+      record(ids.employee,'approved'),record(ids.employee,'approved','2025-12-31',day),
+      record(other[1].id,'approved',day,day,'half-day'), record(other[0].id,'approved','2025-12-01','2025-12-02'),
+      record(ids.employee,'pending'), record(other[0].id,'pending','2027-01-01','2027-01-01'),record(other[2].id,'rejected'),
+      ...['admin','manager','client'].map(role=>record(ids[role],'approved')),
+    ]);
+  }
   const objects=new Map();let storageWrites=0;
   // Protocol sink exercises actual AWS SDK/Multer HTTP writes, not S3 IAM/signature enforcement.
   const storage=http.createServer(async(req,res)=>{
