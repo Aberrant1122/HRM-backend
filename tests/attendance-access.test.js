@@ -13,7 +13,7 @@ test('admin attendance reports deny employee/manager/client while self-service r
   try{
     for(const role of ['employee','manager','client','admin'])for(const endpoint of ['/all','/today-all-employees','/today','/history']){
       const response=await fetch('http://127.0.0.1:'+server.address().port+endpoint,{headers:{'x-synthetic-role':role}});
-      assert.equal(response.status(),['/all','/today-all-employees'].includes(endpoint)&&role!=='admin'?403:200,role+endpoint);
+      assert.equal(response.status,['/all','/today-all-employees'].includes(endpoint)&&role!=='admin'?403:200,role+endpoint);
     }
   }finally{await new Promise(resolve=>server.close(resolve));}
 });
