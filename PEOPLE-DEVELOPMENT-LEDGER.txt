@@ -1,0 +1,9 @@
+People account-summary slice — 6 November 2026
+Separate codex/people-account-metrics branch, based on the security candidate. Do not include in the security cutover by default.
+
+Added admin-only /employee/account-summary: grouped global status totals for existing role=employee account scope, explicit all-pages/unfiltered/login-role metadata, active configured Department count and private/no-store. No workforce membership or new HR/Accounts capability inferred. One grouped statement produces total/status buckets; unknown status stays explicit. Failures return unavailable, not zeros.
+Frontend replaces inactive-as-leave and hardcoded department count, labels account scope and page-local search, and refreshes global totals after deactivation. Account inactive/suspended states do not imply employment lifecycle or leave.
+
+Verification: 28 Node20.18.1 regression/HTTP/socket/summary checks pass. Actual browser/MySQL fixture with 27 employee-role accounts across three pages verifies global counts invariant under pagination, real active configured departments, retained deactivation with exact status reconciliation, employee/manager/client API denial and UI unavailable on failure. Twelve inherited MySQL scenarios and the full Node20 frontend production build pass. Final TypeScript check also passes. Tests use synthetic local records only; no production data/settings/deployments/resources changed.
+
+Product brief: PEOPLE-DASHBOARD-BRIEF.txt. Remaining workforce choices are staff membership across login roles, IANA reporting zone, and lifecycle/legacy-data mappings. No tax/leave entitlement policy changed. Existing admin dashboard's workforce/attendance/leave/performance definitions are not silently rewritten by this account-list correction.

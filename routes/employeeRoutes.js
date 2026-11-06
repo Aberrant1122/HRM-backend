@@ -30,6 +30,8 @@ const { requireEmployeeAccess } = require("../middleware/employeeAccess");
 
 const router = express.Router();
 
+router.get('/account-summary', isAdmin, require('../controllers/employeeAccountSummaryController').getEmployeeAccountSummary);
+
 // Routes
 
 // Get a specific user's information (public endpoint)

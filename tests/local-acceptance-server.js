@@ -38,6 +38,11 @@ const opts={dialect:'mysql',host:'127.0.0.1',port:13379,logging:false};
     ids[role]=user.id;
   }
   await models.Department.findOrCreate({where:{name:'development'},defaults:{description:'Synthetic test department',isActive:true}});
+  if(process.env.HRM_PEOPLE_FIXTURES==='1'){
+    for(let i=0;i<26;i++)await models.User.create({fullName:'Zz Pagination '+String(i).padStart(2,'0'),email:`pagination${i}@example.invalid`,role:'employee',status:['active','inactive','suspended'][i%3]});
+    await models.Department.create({name:'synthetic-research',isActive:true});
+    await models.Department.create({name:'synthetic-closed',isActive:false});
+  }
   const objects=new Map();let storageWrites=0;
   // Protocol sink exercises actual AWS SDK/Multer HTTP writes, not S3 IAM/signature enforcement.
   const storage=http.createServer(async(req,res)=>{
