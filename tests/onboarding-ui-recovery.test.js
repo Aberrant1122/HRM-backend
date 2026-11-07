@@ -56,7 +56,7 @@ test('QA04/05: storage exceptions and delayed onboarding responses stay scoped a
     if(historyHint){hint=async route=>{const response=await route.fetch(),body=await response.json();body.data.hasEarlierHistory=true;await route.fulfill({response,body:JSON.stringify(body)});};await page.route(endpoint(A),hint);}
     await page.getByRole('link',{name:'Onboarding',exact:true}).last().click();await page.waitForURL('**/admin/onboarding');
     await page.getByLabel('Find employee for onboarding').fill(Aemail);await page.getByRole('button',{name:'Search employees',exact:true}).click();
-    await page.getByRole('link',{name:'Open checklist',exact:true}).click();await visible(A,Aname);
+    await page.locator('a[href="'+path(A)+'"]').click();await visible(A,Aname);
     if(hint)await page.unroute(endpoint(A),hint);
     return retainedB;
   }
