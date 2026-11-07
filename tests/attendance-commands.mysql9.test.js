@@ -107,5 +107,70 @@ test('serialized attendance commands against disposable MySQL', { timeout: 12000
         assert.equal((await call('clockOut', f)).code, 200);
       }
     });
+    await t.test('both mixed-command winner orders preserve one session', async () => {
+      for (const first of ['clockIn', 'clockOut']) {
+        const f = await fixture();
+        const original = User.findByPk;
+        let entered, release;
+        const locked = new Promise(resolve => { entered = resolve; });
+        const gate = new Promise(resolve => { release = resolve; });
+        let held = false;
+        User.findByPk = async function (...args) {
+          const row = await original.apply(this, args);
+          if (!held && args[0] === f.user.id) { held = true; entered(); await gate; }
+          return row;
+        };
+        const winner = call(first, f);
+        try {
+          await locked;
+          const second = call(first === 'clockIn' ? 'clockOut' : 'clockIn', f);
+          release();
+          assert.equal((await winner).code, 200);
+          assert.equal((await second).code, first === 'clockIn' ? 200 : 400);
+        } finally { release(); User.findByPk = original; }
+        assert.equal(await Attendance.count({ where: { userId: f.user.id } }), 1);
+        assert.equal(await DailyWorkRecord.count({ where: { userId: f.user.id } }), 1);
+      }
+    });
+    await t.test('a blocked employee does not serialize a different employee', async () => {
+      const a = await fixture(), b = await fixture();
+      const tx = await db.transaction();
+      await User.findByPk(a.user.id, { transaction: tx, lock: tx.LOCK.UPDATE });
+      const pending = call('clockIn', a);
+      try {
+        const independent = await call('clockIn', b);
+        assert.equal(independent.code, 200);
+        assert.equal(await Attendance.count({ where: { userId: a.user.id } }), 0);
+      } finally { await tx.rollback(); }
+      assert.equal((await pending).code, 200);
+    });
+    await t.test('work insert and pre-commit failures roll back all writes and allow a later command', async () => {
+      for (const failure of ['work-insert', 'clock-in-commit', 'clock-out-commit']) {
+        const f = await fixture();
+        const originalCreate = DailyWorkRecord.create, originalTransaction = db.transaction;
+        const method = failure === 'clock-in-commit' ? 'clockIn' : 'clockOut';
+        if (failure === 'work-insert') DailyWorkRecord.create = async () => { throw new Error('Synthetic insert failure'); };
+        else db.transaction = async function (...args) {
+          const tx = await originalTransaction.apply(this, args);
+          tx.commit = async () => { throw new Error('Synthetic failure before commit'); };
+          return tx;
+        };
+        try { assert.equal((await call(method, f)).code, 500); }
+        finally { DailyWorkRecord.create = originalCreate; db.transaction = originalTransaction; }
+        assert.equal(await Attendance.count({ where: { userId: f.user.id } }), 0);
+        assert.equal(await DailyWorkRecord.count({ where: { userId: f.user.id } }), 0);
+        assert.equal((await call(method, f)).code, 200);
+      }
+    });
+    await t.test('discarded committed response followed by retry conflicts without duplicate or overwrite', async () => {
+      const f = await fixture();
+      await call('clockIn', f);
+      await call('clockOut', f, { workNote: 'Committed original' }); // response deliberately discarded
+      const before = (await DailyWorkRecord.findOne({ where: { userId: f.user.id } })).toJSON();
+      assert.equal((await call('clockOut', f, { workNote: 'Committed original' })).code, 409);
+      assert.equal((await call('clockOut', f, { workNote: 'Different payload' })).code, 409);
+      assert.deepEqual((await DailyWorkRecord.findByPk(before.id)).toJSON(), before);
+      assert.equal(await Attendance.count({ where: { userId: f.user.id } }), 1);
+    });
   } finally { if (db) await db.close(); await admin.close(); }
 });
