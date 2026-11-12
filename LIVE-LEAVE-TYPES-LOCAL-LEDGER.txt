@@ -1,0 +1,1 @@
+2026-11-12 local live category77 source tested (SQL1/CLI1/browser1/buildPASS), NOT PUBLISHED. Paused publication to fix QA09 central HR balance routing first. Current category branch retained for later integration/review; staging OFF.
