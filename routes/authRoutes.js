@@ -40,4 +40,7 @@ router.get("/check-project-manager", checkIsProjectManager);
 router.use(isAdmin);
 router.post("/invite-employee", validateInviteEmployee, inviteEmployee);
 
+const imports = require("../controllers/employeeImportController");
+router.get("/employee-imports", imports.history);
+router.post("/employee-imports", imports.submit);
 module.exports = router;
