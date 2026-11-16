@@ -8,4 +8,6 @@ router.post('/employee/:employeeId/commands', controller.command);
 const settlement = require('../controllers/settlementHandoff');
 router.get('/settlement/inbox',settlement.inbox);
 router.route('/employee/:employeeId/settlement').get(settlement).post(settlement);
+const draft=require('../controllers/settlementDraft');
+router.route('/employee/:employeeId/settlement-draft').get(draft).post(draft);
 module.exports = router;
