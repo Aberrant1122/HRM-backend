@@ -7,4 +7,5 @@ const statement=require('../controllers/payrollStatementController')(require('..
 router.get('/periods/:periodId',statement);
 router.get('/periods/:periodId/payslips/:rowId',statement);
 router.get('/periods/:periodId/overtime',require('../controllers/recordedOvertimeController')(require('../models')));
+router.get('/expenditure',require('../controllers/workforceExpenditureController')(require('../models')));
 module.exports=router;
