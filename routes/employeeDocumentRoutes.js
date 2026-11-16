@@ -1,6 +1,9 @@
 const router=require('express').Router(),m=require('../models'),c=require('../controllers/employeeDocumentController')(m),roles=require('../controllers/hrDocumentRoleController')(m,c);
 router.use((req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
 router.use(c.authorize);
+const exchanges = require('../controllers/documentExchangeController')(m,c);
+router.get('/exchanges',exchanges.list);
+router.post('/exchanges/commands',exchanges.command);
 router.get('/options',c.options);
 router.get('/roles/:userId',roles.read);
 router.post('/roles/commands',roles.command);
