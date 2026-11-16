@@ -51,6 +51,7 @@ exports.write = async (req,res) => {
         if (prior.payloadHash !== hash) fail(409,'This retry belongs to a different entry');
         return { id: prior.id, replayed: true };
       }
+      if (!repay && currency !== 'PKR') fail(400,'New advances and loans use PKR');
       if (repay) {
         const [original] = await select('SELECT a.currency,a.effectiveDate, (a.amount - COALESCE((SELECT SUM(r.amount) FROM '+table+' r WHERE r.accountId=a.id),0)) >= CAST(? AS DECIMAL(16,4)) AS enough FROM '+table+' a WHERE a.id= ? AND a.employeeId= ? AND a.accountId IS NULL',[amount,accountId,employeeId],t);
         if (!original) fail(404,'Advance or loan not found for this employee');

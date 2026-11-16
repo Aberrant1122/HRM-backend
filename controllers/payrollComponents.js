@@ -34,6 +34,7 @@ module.exports = async (req,res) => {
         typeof commandKey!=='string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(commandKey))fail(400,'Choose a component and enter positive amount, currency, reference and retry key');
       const [prior]=await select('SELECT id,(payrollId = ? AND actorId = ? AND kind = ? AND amount = CAST(? AS DECIMAL(16,4)) AND currency = ? AND BINARY reference = BINARY ?) AS matchesRecord FROM '+table+' WHERE commandKey = ?',[payrollId,actor.id,kind,amount,currency,reference.trim(),commandKey],t);
       if(prior){if(!Number(prior.matchesRecord))fail(409,'Retry key belongs to different content');return {id:prior.id,replayed:true};}
+      if(currency!=='PKR')fail(400,'New payroll components use PKR');
       if(!writable)fail(409,'Finalized payroll is read-only');
       const [id]=await sequelize.query('INSERT INTO '+table+' (payrollId,actorId,kind,amount,currency,reference,commandKey,createdAt) VALUES(?,?,?,?,?,?,?,NOW())',{transaction:t,replacements:[payrollId,actor.id,kind,amount,currency,reference.trim(),commandKey]});
       return {id,replayed:false};

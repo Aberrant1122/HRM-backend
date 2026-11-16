@@ -22,20 +22,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
   await p.goto(ui+'/admin/payroll/'+period.id);
   await p.getByRole('row').filter({hasText:'Synthetic Employee'}).getByRole('button').last().click();await p.getByRole('menuitem',{name:'Component records'}).click();
   const read=await p.request.get(endpoint,{headers}); assert.equal(read.status(),200,await read.text()); await p.waitForURL('**/admin/payroll/components/'+row.id);
-  await p.getByRole('combobox').selectOption('commission');await p.getByLabel('Amount').fill('12.1201');await p.getByLabel('Currency').fill('GBP');
+  await p.getByRole('combobox').selectOption('commission');await p.getByLabel('Amount').fill('12.1201');assert.equal(await p.getByLabel('Currency').inputValue(),'PKR');
   await p.getByLabel('Source reference or reason').fill('Approved sales register');await p.getByRole('button',{name:'Record component',exact:true}).click();
-  await p.getByText('GBP 12.1201 · Approved sales register').waitFor();
+  await p.getByText('PKR 12.1201 · Approved sales register').waitFor();
   const post=data=>p.request.post(endpoint,{headers,data});
   for(const kind of ['bonus','allowance','deduction']) {
-   const entry={kind,amount:'10.125',currency:'USD',reference:'Synthetic '+kind,commandKey:randomUUID()};
+   const entry={kind,amount:'10.125',currency:'PKR',reference:'Synthetic '+kind,commandKey:randomUUID()};
+   assert.equal((await post({...entry,currency:'USD'})).status(),400);
    const attempts=await Promise.all([post(entry),post(entry)]);for(const r of attempts)assert.equal(r.status(),200,await r.text());
    const ids=await Promise.all(attempts.map(async r=>(await r.json()).id));assert.equal(ids[0],ids[1]);
    assert.equal((await post({...entry,amount:'99'})).status(),409);
   }
-  await p.reload();await p.getByText('USD 10.1250 · Synthetic allowance').waitFor();await p.getByText('USD 10.1250 · Synthetic bonus').waitFor();
+  await p.reload();await p.getByText('PKR 10.1250 · Synthetic allowance').waitFor();await p.getByText('PKR 10.1250 · Synthetic bonus').waitFor();
   const before=await Row.findByPk(row.id);assert.equal(before.net_salary,'90.01');assert.deepEqual(before.toJSON(),originalRow);
   await period.update({status:'approved'});
-  const blocked=await post({kind:'bonus',amount:'1',currency:'USD',reference:'Frozen period',commandKey:randomUUID()});assert.equal(blocked.status(),409);
+  const blocked=await post({kind:'bonus',amount:'1',currency:'PKR',reference:'Frozen period',commandKey:randomUUID()});assert.equal(blocked.status(),409);
   await p.reload();await p.getByText('Finalized payroll is read-only.').waitFor();assert.equal(await p.getByRole('article').count(),4);
   const emp=await login('employee');assert.equal((await emp.request.get(endpoint,{headers:{Authorization:'Bearer '+await emp.evaluate(()=>localStorage.getItem('token'))}})).status(),403);
   console.log('PASS payroll-row entry point, four distinct component types, currency and provenance, retained readback, concurrent duplicate, unchanged payroll, finalized period freeze, employee denial.');
