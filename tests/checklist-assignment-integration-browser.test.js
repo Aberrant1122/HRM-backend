@@ -35,6 +35,8 @@ const api = 'http://127.0.0.1:13481';
       await admin.page.goto(ui + '/admin/employees/2/' + kind);
       if(exit){await admin.page.getByText('Asset tag or serial number: '+assetTag,{exact:true}).waitFor();await admin.page.getByText('1 outstanding · 0 returned · 0 waived',{exact:true}).waitFor();}
       const item = admin.page.getByRole('region', { name: title });
+      await item.getByLabel('Task submission deadline').fill('2027-01-06');
+      await item.getByLabel('Task approval deadline').fill('2027-01-09');
       await item.getByRole('button', { name: 'Assign HR task to responsible person' }).click();
       await item.getByText(/Linked HR task #/).waitFor();
       const replays = await Promise.all([post(admin.headers, data), post(admin.headers, data)]);
@@ -42,6 +44,7 @@ const api = 'http://127.0.0.1:13481';
       assert.ok(receipts.every(r => r.data.created === false && r.data.taskId === receipts[0].data.taskId));
       const taskId = receipts[0].data.taskId;
       const detail = (await (await admin.page.request.get(api + '/api/hr-tasks/' + taskId, { headers: admin.headers })).json()).data;
+      assert.equal(detail.task.submissionDueDate,'2027-01-06');assert.equal(detail.task.approvalDueDate,'2027-01-09');assert.equal(detail.task.dueDate,'2027-01-05');
       assert.deepEqual(detail.history[0].details.source, { kind, caseId, itemId, employeeId: 2, caseVersion: 1 });
       assert.equal(detail.history.length, 1);
       await employee.page.goto(ui + '/hr-tasks');

@@ -11,7 +11,11 @@ async function snapshot(employeeId,before,t){
  const ids=[...new Set([...(assignment?.managerIds||[]),...history.map(e=>e.actorId)])];
  const people=ids.length?await m.User.findAll({where:{id:ids},attributes:attrs,transaction:t}):[];
  const primary=await m.OrganizationAssignment.findOne({where:{employeeId},attributes:['managerId','version'],transaction:t});
- return{employee,assignment,people,history:history.slice(0,25),hasEarlierHistory:history.length>25,primaryReference:primary,scope:'Explicit official relationships only; primary references are separate. Relationships grant no access.'};
+ const graphRows=assignment?await m.OfficialManagerSet.findAll({attributes:['employeeId','managerIds','version'],transaction:t}):[],graph=new Map(graphRows.map(row=>[row.employeeId,row]));
+ const hierarchy=[],seen=new Set([employeeId]),queue=[...(assignment?.managerIds||[])];
+ while(queue.length&&hierarchy.length<1000){const uid=queue.shift();if(seen.has(uid))continue;seen.add(uid);const set=graph.get(uid);hierarchy.push({accountId:uid,configured:!!set,managerIds:set?.managerIds||[],version:set?.version??null});for(const parent of set?.managerIds||[])if(!seen.has(parent))queue.push(parent);}
+ const ancestors=hierarchy.length?await m.User.findAll({where:{id:hierarchy.map(n=>n.accountId)},attributes:attrs,transaction:t}):[],ancestorMap=new Map(ancestors.map(p=>[p.id,p]));for(const node of hierarchy)node.person=ancestorMap.get(node.accountId)||null;
+ return{employee,assignment,people,hierarchy,hierarchyTruncated:queue.length>0,history:history.slice(0,25),hasEarlierHistory:history.length>25,primaryReference:primary,scope:'Explicit official relationships only; primary references are separate. Relationships grant no access.'};
 }
 exports.read=async(req,res)=>{try{const employeeId=id(req);if(Object.keys(req.query).some(k=>k!=='before'))fail(400,'Unsupported query');const before=req.query.before===undefined?undefined:Number(req.query.before);if(req.query.before!==undefined&&(!/^\d+$/.test(req.query.before)||!Number.isSafeInteger(before)||before<1))fail(400,'Valid history cursor required');const data=await m.sequelize.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},t=>snapshot(employeeId,before,t));return res.json({success:true,data});}catch(e){return error(res,e);}};
 exports.command=async(req,res)=>{try{

@@ -16,6 +16,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
   const key=randomUUID(),batch=await Promise.all([post(2,[3,5],0,{commandKey:key}),post(2,[5,3],0,{commandKey:key})]);for(const r of batch)assert.equal(r.status(),200,await r.text());
   assert.deepEqual((await get(2)).assignment.managerIds,[3,5]);assert.equal((await post(2,[3],0)).status(),409);assert.equal((await post(2,[3],1,{commandKey:key})).status(),409);
   assert.equal((await post(3,[8],0)).status(),200);assert.equal((await post(8,[2],0)).status(),409);
+  const hierarchy=(await get(2)).hierarchy;assert.deepEqual(hierarchy.map(n=>n.accountId).sort((a,b)=>a-b),[3,5,8]);assert.equal(hierarchy.find(n=>n.accountId===8).configured,false);assert.deepEqual(hierarchy.find(n=>n.accountId===3).managerIds,[8]);
   const reciprocal=await Promise.all([post(11,[14],0),post(14,[11],0)]);assert.deepEqual(reciprocal.map(r=>r.status()).sort(),[200,409]);
   await p.goto(ui+'/admin/employees/2/organization');await p.getByRole('link',{name:'Official reporting managers'}).click();await p.getByText('Official set version 1',{exact:true}).waitFor();
   await p.getByRole('button',{name:'Remove manager 5',exact:true}).click();await p.getByLabel('Reason',{exact:true}).fill('Synthetic browser correction');
