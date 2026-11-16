@@ -58,4 +58,6 @@ router.delete("/profile/:id", authenticate, isAdmin, revisions.retain);
 
 const advanceLedger = require('../controllers/payrollAdvances');
 router.route('/advances/:employeeId').all(authenticate, isPayrollAdmin, (req,res,next) => { res.setHeader('Cache-Control','private, no-store'); next(); }).get(advanceLedger.read).post(advanceLedger.write);
+const components = require('../controllers/payrollComponents');
+router.route('/components/:id').all(authenticate,isPayrollAdmin,(req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();}).get(components).post(components);
 module.exports = router;
