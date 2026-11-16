@@ -29,6 +29,11 @@ const profileValidation = require("../validations/profileValidation");
 const { requireEmployeeAccess } = require("../middleware/employeeAccess");
 
 const router = express.Router();
+const archive=require("../controllers/employeeArchiveController");
+const privateArchive=(req,res,next)=>{res.setHeader("Cache-Control","private, no-store");next();};
+router.get("/archive",isAdmin,privateArchive,archive.list);
+router.get("/:id/archive",isAdmin,privateArchive,archive.read);
+router.post("/:id/archive",isAdmin,privateArchive,archive.write);
 
 router.get('/account-summary', isAdmin, require('../controllers/employeeAccountSummaryController').getEmployeeAccountSummary);
 
