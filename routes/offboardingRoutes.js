@@ -5,4 +5,7 @@ router.use(isAdmin);
 router.use((req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next(); });
 router.get('/employee/:employeeId', controller.read);
 router.post('/employee/:employeeId/commands', controller.command);
+const settlement = require('../controllers/settlementHandoff');
+router.get('/settlement/inbox',settlement.inbox);
+router.route('/employee/:employeeId/settlement').get(settlement).post(settlement);
 module.exports = router;
