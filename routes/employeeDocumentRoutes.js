@@ -8,6 +8,7 @@ const expiry=require('../controllers/documentExpiryController')(m,c);
 router.get('/expiry',expiry.queue);
 router.get('/expiry/:revisionId',expiry.details);
 router.post('/expiry/commands',expiry.write);
+router.get('/targets/:employeeId',c.target);
 router.get('/options',c.options);
 router.get('/roles/:userId',roles.read);
 router.post('/roles/commands',roles.command);
