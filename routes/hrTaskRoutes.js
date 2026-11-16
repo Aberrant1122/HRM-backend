@@ -8,4 +8,6 @@ router.use(isAdmin);router.post('/notices',notices.send);router.get('/approval-p
 const reminders=require('../controllers/hrReminderController');
 router.get('/reminders',reminders.list);router.post('/reminders',reminders.write);
 router.post('/checklist/:kind/:itemId',require('../controllers/assignChecklistTask')(models,c));
+const stageDates=require('../controllers/hrTaskDeadlines').controller(models,c);
+router.route('/:taskId/deadlines').get(stageDates).post(stageDates);
 router.get('/',c.list);router.get('/:taskId',c.read);router.post('/commands',c.command);module.exports=router;

@@ -8,10 +8,10 @@ module.exports = (models, { actor, error }) => async function assignChecklistTas
   };
   const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
   try {
-    const { caseVersion, assigneeId } = req.body || {};
+    const { caseVersion, assigneeId, submissionDueDate, approvalDueDate } = req.body || {};
     if (!Object.hasOwn(sources, kind) || !/^[1-9]\d*$/.test(itemId) || !Number.isSafeInteger(Number(itemId))
       || !Number.isSafeInteger(caseVersion) || caseVersion < 1 || !Number.isSafeInteger(assigneeId) || assigneeId < 1
-      || Object.keys(req.body).length !== 2 || Object.keys(req.query).length) {
+      || Object.keys(req.body).some(k=>!['caseVersion','assigneeId','submissionDueDate','approvalDueDate'].includes(k)) || [submissionDueDate,approvalDueDate].some(d=>d!=null && !require('./hrTaskDeadlines').validDate(d)) || Object.keys(req.query).length) {
       fail(400, 'Valid checklist item, version and responsible person required');
     }
     const [Item, Case] = sources[kind];
@@ -27,7 +27,13 @@ module.exports = (models, { actor, error }) => async function assignChecklistTas
       // The unique event key is deliberately outside the ordinary UUID command namespace.
       const commandKey = 'item:' + hash.slice(0, 31);
       const prior = await models.HrTaskEvent.findOne({ where: { commandKey }, transaction });
-      if (prior) return { taskId: prior.taskId, created: false };
+      if (prior) {
+        const original=prior.details.after;
+        if ([['submissionDueDate',submissionDueDate],['approvalDueDate',approvalDueDate]].some(([key,value])=>value!=null && original[key]!==value)) {
+          fail(409,'This item already has a linked task. Edit its stage deadlines from HR tasks.');
+        }
+        return { taskId: prior.taskId, created: false };
+      }
       if (checklist.version !== caseVersion || checklist.status !== 'open' || item.status !== 'pending'
         || item.responsibleId !== assigneeId) fail(409, 'Reload the open checklist and confirm its responsible person');
       const recipient = people.get(assigneeId);
@@ -36,7 +42,7 @@ module.exports = (models, { actor, error }) => async function assignChecklistTas
       }
       const task = await models.HrTask.create({
         title: item.title, description: 'Assigned from ' + kind + ' checklist item #' + item.id,
-        assigneeId, departmentId: null, dueDate: item.dueDate, status: 'open', version: 1, createdBy: req.user.id,
+        assigneeId, departmentId: null, dueDate: item.dueDate, submissionDueDate: submissionDueDate ?? null, approvalDueDate: approvalDueDate ?? null, status: 'open', version: 1, createdBy: req.user.id,
       }, { transaction });
       const admin = people.get(req.user.id);
       await models.HrTaskEvent.create({

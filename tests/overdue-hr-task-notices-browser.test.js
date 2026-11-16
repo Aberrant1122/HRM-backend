@@ -7,14 +7,14 @@ const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{
    await p.goto(ui+"/login");await p.locator("#email").fill(role+"@example.invalid");await p.locator("#password").fill("Synthetic-local-123");await p.getByRole("button",{name:/sign in/i}).click();await p.waitForURL("**/"+role+"/dashboard");return p;
   }
   const admin=await login("admin"),headers={Authorization:"Bearer "+await admin.evaluate(()=>localStorage.getItem("token"))},title="Synthetic overdue "+Date.now();
-  const create=await admin.request.post(api+"/hr-tasks/commands",{headers,data:{action:"create",commandKey:randomUUID(),expectedVersion:0,title,description:"Synthetic verification",assigneeId:2,departmentId:null,dueDate:"2026-11-10",reason:"Create test task"}});
+  const create=await admin.request.post(api+"/hr-tasks/commands",{headers,data:{action:"create",commandKey:randomUUID(),expectedVersion:0,title,description:"Synthetic verification",assigneeId:2,departmentId:null,dueDate:null,submissionDueDate:"2026-11-10",reason:"Create test task"}});
   assert.equal(create.status(),200,await create.text());const task=(await create.json()).data.task;
   await admin.goto(ui+"/admin/hr-tasks");await admin.getByRole("button",{name:"Open HR task "+task.id,exact:true}).click();
   const form=admin.getByRole("form",{name:"Send overdue notice"});await form.getByLabel("Overdue review date").fill("2026-11-10");assert.equal(await form.getByRole("button",{name:"Send in-app notice"}).isDisabled(),true);
   await form.getByLabel("Overdue review date").fill("2026-11-11");await form.getByRole("button",{name:"Send in-app notice"}).click();await form.getByText("Notice delivered to Synthetic Employee").waitFor();
   const employee=await login("employee");await employee.goto(ui+"/hr-tasks");const row=employee.getByRole("article").filter({hasText:title});
   await row.getByRole("button",{name:"Mark notice read"}).click();await row.getByText("Read",{exact:true}).waitFor();await employee.reload();await row.getByText("Read",{exact:true}).waitFor();
-  const endpoint=api+"/hr-tasks/notices",body={id:randomUUID(),expectedVersion:task.version,taskId:task.id,asOf:"2026-11-11"};
+  const endpoint=api+"/hr-tasks/notices",body={id:randomUUID(),expectedVersion:task.version,expectedDeadlineVersion:0,taskId:task.id,asOf:"2026-11-11"};
   assert.equal((await admin.request.post(endpoint,{headers,data:body})).status(),409);
   assert.equal((await admin.request.post(endpoint,{headers,data:{...body,asOf:"2026-11-10"}})).status(),409);
   const own=await(await admin.request.get(endpoint,{headers})).json();assert.equal(own.data.rows.length,0);
