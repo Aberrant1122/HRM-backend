@@ -7,4 +7,5 @@ router.get('/review',p.reviewList);router.get('/review/:taskId',p.reviewRead);ro
 router.use(isAdmin);router.post('/notices',notices.send);router.get('/approval-permissions/:userId',p.permissionRead);router.post('/approval-permissions/commands',p.permissionCommand);
 const reminders=require('../controllers/hrReminderController');
 router.get('/reminders',reminders.list);router.post('/reminders',reminders.write);
+router.post('/checklist/:kind/:itemId',require('../controllers/assignChecklistTask')(models,c));
 router.get('/',c.list);router.get('/:taskId',c.read);router.post('/commands',c.command);module.exports=router;
