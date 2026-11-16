@@ -17,6 +17,7 @@ if (!PayrollAdjustment) {
 
 const createPayrollPeriod = async (req, res) => {
     res.setHeader('Cache-Control','private, no-store');
+    if (req.body.currency !== undefined && req.body.currency !== 'PKR') return res.status(400).json({success:false,message:'New payroll periods use PKR'});
     const transaction = await sequelize.transaction({ isolationLevel: 'REPEATABLE READ' });
 
     try {
@@ -121,9 +122,12 @@ const createPayrollPeriod = async (req, res) => {
             console.warn(`⚠️ Skipping employees without payroll profiles: ${skippedNames}`);
         }
 
+        for (const employee of [...employeesWithProfile].sort((a,b)=>a.payrollProfile.id-b.payrollProfile.id)) await require('../utils/payrollCurrency').requirePkr(db,'profile',employee.payrollProfile.id,transaction);
+
         // 6. Create employee_payroll rows only for employees with profiles
         const employeePayrolls = employeesWithProfile.map((emp) => ({
             payroll_period_id: payrollPeriod.id,
+            currency: 'PKR',
             employee_id: emp.id,
             gross_salary: 0,
             total_deductions: 0,
@@ -135,7 +139,7 @@ const createPayrollPeriod = async (req, res) => {
 
         await EmployeePayroll.bulkCreate(employeePayrolls, {
             transaction,
-            fields: ["payroll_period_id", "employee_id", "gross_salary", "total_deductions", "net_salary", "snapshot", "status", "locked"]
+            fields: ["payroll_period_id", "currency", "employee_id", "gross_salary", "total_deductions", "net_salary", "snapshot", "status", "locked"]
         });
 
         await transaction.commit();
@@ -158,6 +162,7 @@ const createPayrollPeriod = async (req, res) => {
         return res.status(201).json(response);
     } catch (error) {
         if (transaction) await transaction.rollback();
+        if (error.code===409) return res.status(409).json({success:false,message:error.message});
         if (error.status) return res.status(error.status).json({success:false,message:error.message,code:error.code,review:error.review});
         console.error("Error generating payroll period:", error);
         return res.status(500).json({
@@ -436,6 +441,7 @@ const getPayrollPeriodDetails = async (req, res) => {
 
         if (!period) return res.status(404).json({ success: false, message: "Period not found" });
 
+        await require('../utils/payrollCurrency').attachRowCurrencies(db,period.payrolls||[]);
         return res.status(200).json({ success: true, data: period });
     } catch (error) {
         console.error("Error fetching payroll details:", error);
@@ -453,6 +459,7 @@ const getEmployeePayrollHistory = async (req, res) => {
             include: [{ model: PayrollPeriod, as: "period" }],
             order: [[{ model: PayrollPeriod, as: "period" }, "start_date", "DESC"]]
         });
+        await require('../utils/payrollCurrency').attachRowCurrencies(db,payrolls);
         return res.status(200).json({ success: true, data: payrolls });
     } catch (error) {
         console.error("Error fetching payroll history:", error);

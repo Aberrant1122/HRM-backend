@@ -252,6 +252,7 @@ const calculateEmployeePayroll = async (employeePayrollId, performedBy = null) =
         const profile = payroll.employee.payrollProfile;
         if (!profile) throw new Error("Employee has no payroll profile.");
 
+        for(const [kind,id] of [['period',payroll.period.id],['profile',profile.id],['row',payroll.id]]) await require('./payrollCurrency').requirePkr(require('../models'),kind,id,t);
         const { start_date, end_date } = payroll.period;
 
         // 3. Prefetch supporting data
@@ -340,6 +341,8 @@ const calculatePeriodPayroll = async (periodId, performedBy = null) => {
 
         if (payrolls.length === 0) return { processed: 0 };
 
+        await require('./payrollCurrency').requirePkr(require('../models'),'period',period.id,t);
+        for(const payroll of [...payrolls].sort((a,b)=>a.id-b.id)){if(!payroll.employee.payrollProfile)throw Error('Employee has no payroll profile');await require('./payrollCurrency').requirePkr(require('../models'),'profile',payroll.employee.payrollProfile.id,t);await require('./payrollCurrency').requirePkr(require('../models'),'row',payroll.id,t);}
         const employeeIds = payrolls.map(p => p.employee_id);
         const payrollIds = payrolls.map(p => p.id);
         const { start_date, end_date } = period;

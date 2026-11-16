@@ -119,6 +119,7 @@ exports.getPayrollProfileById = async (req, res) => {
 
 // Create payroll profile (Admin only)
 exports.createPayrollProfile = async (req, res) => {
+    if (req.body.currency !== undefined && req.body.currency !== 'PKR') return res.status(400).json({success:false,message:'New payroll profiles use PKR'});
     try {
         const {
             employee_id,

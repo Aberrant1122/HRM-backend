@@ -18,7 +18,7 @@ module.exports=({sequelize,User})=>async(req,res)=>{
    const source=" FROM employee_payrolls e JOIN users u ON u.id=e.employee_id WHERE e.payroll_period_id = :id";
    const fact=amountField("overtimeHours");
    const [totals]=await sequelize.query("SELECT COUNT(*) records, COUNT(hours) known, SUM(CASE WHEN hours>0 THEN 1 ELSE 0 END) positive,CAST(SUM(hours) AS CHAR) totalHours FROM (SELECT "+fact+" hours"+source+") recorded",options);
-   const rows=await sequelize.query("SELECT e.id,e.employee_id AS employeeId,u.fullName,e.status,CAST("+fact+" AS CHAR) overtimeHours,CAST("+amountField("totalWorkedHours")+" AS CHAR) workedHours,CAST("+amountField("overtimePay")+" AS CHAR) overtimePay"+source+" AND e.id < :before ORDER BY e.id DESC LIMIT 26",options);
+   const rows=await sequelize.query("SELECT "+require("../utils/payrollCurrency").sql("row","e")+" AS currency,e.id,e.employee_id AS employeeId,u.fullName,e.status,CAST("+fact+" AS CHAR) overtimeHours,CAST("+amountField("totalWorkedHours")+" AS CHAR) workedHours,CAST("+amountField("overtimePay")+" AS CHAR) overtimePay"+source+" AND e.id < :before ORDER BY e.id DESC LIMIT 26",options);
    return {period,summary:{records:Number(totals.records),known:Number(totals.known),positive:Number(totals.positive||0),missing:Number(totals.records)-Number(totals.known),totalHours:totals.totalHours},rows:rows.slice(0,25),hasMore:rows.length>25};
   });res.json(data);
  }catch(e){res.status(Number.isInteger(e.code)?e.code:500).json({message:Number.isInteger(e.code)?e.message:"Recorded overtime report unavailable"});}

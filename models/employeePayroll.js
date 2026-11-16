@@ -35,6 +35,7 @@ module.exports = (sequelize, DataTypes) => {
 
     EmployeePayroll.init(
         {
+            currency: {type: DataTypes.STRING(3), allowNull: true, defaultValue: 'PKR', validate: {isIn: [['PKR']]}},
             payroll_period_id: {
                 type: DataTypes.INTEGER,
                 allowNull: false,
@@ -105,7 +106,7 @@ module.exports = (sequelize, DataTypes) => {
             scopes: {
                 full: { attributes: {} }, // Include everything
                 summary: {
-                    attributes: ["id", "employee_id", "payroll_period_id", "gross_salary", "total_deductions", "net_salary", "status", "locked", "snapshot"]
+                    attributes: ["id", "employee_id", "currency", "payroll_period_id", "gross_salary", "total_deductions", "net_salary", "status", "locked", "snapshot"]
                 }
             },
             hooks: {

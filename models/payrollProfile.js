@@ -15,6 +15,7 @@ module.exports = (sequelize, DataTypes) => {
 
     PayrollProfile.init(
         {
+            currency: {type: DataTypes.STRING(3), allowNull: true, defaultValue: 'PKR', validate: {isIn: [['PKR']]}},
             salary_revision: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
             employee_id: {
                 type: DataTypes.INTEGER,

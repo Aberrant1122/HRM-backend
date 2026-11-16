@@ -12,9 +12,9 @@ const assert=require("node:assert/strict"),{Sequelize,DataTypes}=require("sequel
   await p.goto(ui+"/login");await p.locator("#email").fill("admin@example.invalid");await p.locator("#password").fill("Synthetic-local-123");await p.getByRole("button",{name:/sign in/i}).click();await p.waitForURL("**/admin/dashboard");
   await p.goto(ui+"/admin/payroll-record-report");await p.getByRole("link",{name:"Employee and workforce payroll expenditure"}).click();
   await p.getByLabel("Period ending from").fill("2026-01-31");await p.getByLabel("Period ending through").fill("2026-02-28");await p.getByRole("button",{name:"Run expenditure report"}).click();
-  await p.getByText("26 employees · 2 periods · 27 paid records · 1 records with another status").waitFor();await p.getByText("2700.27",{exact:true}).waitFor();
-  await p.getByRole("button",{name:"More employee costs"}).click();await p.getByRole("cell",{name:"200.02",exact:true}).waitFor();assert.equal(await p.locator("tbody tr").count(),26);
-  await p.getByLabel("Period ending through").fill("2026-04-02");await p.getByLabel("Period ending from").fill("2026-04-01");await p.getByRole("button",{name:"Run expenditure report"}).click();await p.getByText("No paid records").first().waitFor();
+  await p.getByText("26 employees · 2 periods · 27 paid records · 1 records with another status").waitFor();await p.getByText(/Paid gross PKR 2700\.27/).waitFor();
+  await p.getByRole("button",{name:"More employee costs"}).click();await p.getByRole("cell",{name:"PKR 200.02",exact:true}).waitFor();assert.equal(await p.locator("tbody tr").count(),26);
+  await p.getByLabel("Period ending through").fill("2026-04-02");await p.getByLabel("Period ending from").fill("2026-04-01");await p.getByRole("button",{name:"Run expenditure report"}).click();await p.getByText(/0 employees · 0 periods · 0 paid records/).waitFor();
   const token=(await(await p.request.post(api+"/auth/login",{data:{email:"employee@example.invalid",password:"Synthetic-local-123"}})).json()).token;
   assert.equal((await p.request.get(api+"/payroll-record-report/expenditure?from=2026-01-01&to=2026-02-28",{headers:{Authorization:"Bearer "+token}})).status(),403);
   console.log("PASS real Chrome/MySQL: paid-only source, inclusive period-end range, across-period employee grouping and exact company totals, paging, empty range, role denial.");

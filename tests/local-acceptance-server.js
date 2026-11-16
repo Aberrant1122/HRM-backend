@@ -23,7 +23,7 @@ const opts={dialect:'mysql',host:'127.0.0.1',port:13379,logging:false};
   const schema='hrm_browser_'+Date.now();await admin.query('CREATE DATABASE `'+schema+'`');await admin.close();
   const sequelize=new Sequelize(schema,'root',process.env.HRM_TEST_MYSQL_PASSWORD||'',opts);
   const qi=sequelize.getQueryInterface();
-  for(const file of fs.readdirSync(path.join(__dirname,'../migrations')).filter(f=>f.endsWith('.js')).sort())await require('../migrations/'+file).up(qi,Sequelize);
+  for(const file of fs.readdirSync(path.join(__dirname,'../migrations')).filter(f=>f.endsWith('.js') && !(process.env.HRM_PRE_CURRENCY_FIXTURES==='1' && f.includes('payroll-currency-provenance'))).sort())await require('../migrations/'+file).up(qi,Sequelize);
   const models={sequelize,Sequelize};
   for(const file of fs.readdirSync(path.join(__dirname,'../models')).filter(f=>f.endsWith('.js')&&f!=='index.js')){
     const model=require('../models/'+file)(sequelize,DataTypes);models[model.name]=model;
@@ -37,6 +37,7 @@ const opts={dialect:'mysql',host:'127.0.0.1',port:13379,logging:false};
     await models.UserInfo.create({userId:user.id,department:'development',position:'Synthetic',cnic:`00000-000000${user.id}-0`,salary:1234,contactNumber:'0000000000',startDate:'2026-01-01T00:00:00.000Z'});
     ids[role]=user.id;
   }
+  if(process.env.HRM_PRE_CURRENCY_FIXTURES==='1')await require('./helpers/seed-pre-currency-payroll')(models,ids,qi,Sequelize);
   await models.Department.findOrCreate({where:{name:'development'},defaults:{description:'Synthetic test department',isActive:true}});
   if(process.env.HRM_PEOPLE_FIXTURES==='1'){
     for(let i=0;i<26;i++){
