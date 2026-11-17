@@ -8,6 +8,8 @@ module.exports=(req,res,next)=>{
  const scopedDecision=(req.method==='GET'&&/^\/probation-decisions\/(access|employee\/[1-9]\d*)\/?$/.test(req.path))||(req.method==='POST'&&/^\/probation-decisions\/employee\/[1-9]\d*\/commands\/?$/.test(req.path));
  const probationReminder=(req.method==='GET'&&/^\/probation-reminders\/(inbox|employee\/[1-9]\d*(?:\/recipients)?)\/?$/.test(req.path))||(req.method==='POST'&&/^\/probation-reminders\/employee\/[1-9]\d*\/commands\/?$/.test(req.path));
  const scopedPlan=['GET','POST'].includes(req.method)&&/^\/probation-decisions\/employee\/[1-9]\d*\/plan\/?$/.test(req.path);
- if(!scopedPlan&&req.user.role==='hr'&&!probationReminder&&!scopedDecision&&!ownProbation&&!ownTask&&!ownReview&&!balanceRead&&!balanceWrite&&!['/employee-documents','/employment-records'].some(path=>req.path===path||req.path.startsWith(path+'/')))return res.status(403).json({success:false,message:'HR access for this domain is not configured'});
+ // These endpoints retain their own dedicated correction grant checks; no general attendance access.
+ const correction=(req.method==='GET'&&/^\/attendance\/(correction-access|corrections(?:\/(?:source|[1-9]\d*))?)\/?$/.test(req.path))||(req.method==='POST'&&/^\/attendance\/corrections\/commands\/?$/.test(req.path));
+ if(!correction&&!scopedPlan&&req.user.role==='hr'&&!probationReminder&&!scopedDecision&&!ownProbation&&!ownTask&&!ownReview&&!balanceRead&&!balanceWrite&&!['/employee-documents','/employment-records'].some(path=>req.path===path||req.path.startsWith(path+'/')))return res.status(403).json({success:false,message:'HR access for this domain is not configured'});
  return next();
 };
