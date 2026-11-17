@@ -7,6 +7,7 @@ module.exports=(req,res,next)=>{
  const ownProbation=(req.method==='GET'&&/^\/probation-feedback\/assigned(?:\/[1-9]\d*)?\/?$/.test(req.path))||(req.method==='POST'&&/^\/probation-feedback\/assigned\/[1-9]\d*\/feedback\/?$/.test(req.path));
  const scopedDecision=(req.method==='GET'&&/^\/probation-decisions\/(access|employee\/[1-9]\d*)\/?$/.test(req.path))||(req.method==='POST'&&/^\/probation-decisions\/employee\/[1-9]\d*\/commands\/?$/.test(req.path));
  const probationReminder=(req.method==='GET'&&/^\/probation-reminders\/(inbox|employee\/[1-9]\d*(?:\/recipients)?)\/?$/.test(req.path))||(req.method==='POST'&&/^\/probation-reminders\/employee\/[1-9]\d*\/commands\/?$/.test(req.path));
- if(req.user.role==='hr'&&!probationReminder&&!scopedDecision&&!ownProbation&&!ownTask&&!ownReview&&!balanceRead&&!balanceWrite&&!['/employee-documents','/employment-records'].some(path=>req.path===path||req.path.startsWith(path+'/')))return res.status(403).json({success:false,message:'HR access for this domain is not configured'});
+ const scopedPlan=['GET','POST'].includes(req.method)&&/^\/probation-decisions\/employee\/[1-9]\d*\/plan\/?$/.test(req.path);
+ if(!scopedPlan&&req.user.role==='hr'&&!probationReminder&&!scopedDecision&&!ownProbation&&!ownTask&&!ownReview&&!balanceRead&&!balanceWrite&&!['/employee-documents','/employment-records'].some(path=>req.path===path||req.path.startsWith(path+'/')))return res.status(403).json({success:false,message:'HR access for this domain is not configured'});
  return next();
 };
