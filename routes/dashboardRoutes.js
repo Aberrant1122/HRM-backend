@@ -9,6 +9,7 @@ router.get('/workforce',isAdmin,require('../controllers/workforceDashboardContro
 router.get('/hr-tasks',isAdmin,require('../controllers/pendingHrTaskDashboardController')(require('../models')));
 router.get('/probation-expirations',isAdmin,require('../controllers/probationExpiryDashboardController')(require('../models')));
 router.get('/approved-leave-day',isAdmin,require('../controllers/approvedLeaveDayDashboardController')(require('../models')));
+router.get('/upcoming/:kind',isAdmin,require('../controllers/workforceCelebrationsController')(require('../models')));
 router.get('/summary', dashboardController.getSummary);
 
 module.exports = router;
