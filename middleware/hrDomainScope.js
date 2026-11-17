@@ -4,6 +4,7 @@ module.exports=(req,res,next)=>{
  const balanceRead=req.method==='GET'&&/^\/leaves\/balances\/(access|types|[1-9]\d*)\/?$/.test(req.path),balanceWrite=req.method==='POST'&&/^\/leaves\/balances\/commands\/?$/.test(req.path);
  const ownReview=(req.method==='GET'&&/^\/performance\/reviewer(?:\/evaluation\/[1-9]\d*)?\/?$/.test(req.path))||(req.method==='POST'&&/^\/performance\/reviewer\/evaluation\/[1-9]\d*\/feedback\/?$/.test(req.path));
  const ownTask=(req.method==='GET'&&/^\/hr-tasks\/(access|mine(?:\/[1-9]\d*)?|review(?:\/[1-9]\d*)?|notices)\/?$/.test(req.path))||(req.method==='POST'&&/^\/hr-tasks\/(mine\/commands|review\/commands|notices\/[0-9a-f-]{36}\/read)\/?$/i.test(req.path));
- if(req.user.role==='hr'&&!ownTask&&!ownReview&&!balanceRead&&!balanceWrite&&!['/employee-documents','/employment-records'].some(path=>req.path===path||req.path.startsWith(path+'/')))return res.status(403).json({success:false,message:'HR access for this domain is not configured'});
+ const ownProbation=(req.method==='GET'&&/^\/probation-feedback\/assigned(?:\/[1-9]\d*)?\/?$/.test(req.path))||(req.method==='POST'&&/^\/probation-feedback\/assigned\/[1-9]\d*\/feedback\/?$/.test(req.path));
+ if(req.user.role==='hr'&&!ownProbation&&!ownTask&&!ownReview&&!balanceRead&&!balanceWrite&&!['/employee-documents','/employment-records'].some(path=>req.path===path||req.path.startsWith(path+'/')))return res.status(403).json({success:false,message:'HR access for this domain is not configured'});
  return next();
 };
