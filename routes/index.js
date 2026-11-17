@@ -60,6 +60,7 @@ router.use("/offboarding", require('./offboardingRoutes'));
 router.use("/onboarding", require('./onboardingRoutes'));
 router.use("/probation", require('./probationRoutes'));
 router.use('/probation-feedback',require('./probationFeedbackRoutes'));
+router.use('/probation-decisions',require('./probationDecisionRoutes'));
 router.use("/organization", require('./organizationRoutes'));
 router.use("/designations", require('./designationRoutes'));
 

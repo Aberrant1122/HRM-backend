@@ -1,6 +1,8 @@
 const crypto=require('node:crypto');
 const {Op}=require('sequelize');
-const {sequelize,User,UserInfo,ProbationCase,ProbationEvent}=require('../models');
+const models=require('../models');
+const {sequelize,User,UserInfo,ProbationCase,ProbationEvent}=models;
+const decisionAccess=require('../utils/probationDecisionAccess');
 const fail=(code,message)=>{throw Object.assign(Error(message),{code});};
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const civil=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s>='1000-01-01'&&s<='9999-12-31'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -41,7 +43,9 @@ exports.command=async(req,res)=>{try{
   const outcome=await sequelize.transaction({isolationLevel:'READ COMMITTED'},async t=>{
     const locked=new Map();for(const userId of [...new Set([id,req.user.id,...(input.sourceId?[input.sourceId]:[])])].sort((a,b)=>a-b))locked.set(userId,await User.findByPk(userId,{transaction:t,lock:t.LOCK.UPDATE}));
     const actor=locked.get(req.user.id),employee=locked.get(id);
-    if(!actor||actor.role!=='admin'||actor.status!=='active'||Number(actor.sessionVersion)!==Number(req.user.sessionVersion??0))fail(403,'Current administrator access required');
+    const decision=['extend','confirm','terminate','reopen'].includes(input.action);
+    if(!actor||(!decision&&actor.role!=='admin')||actor.role!==req.user.role||actor.status!=='active'||Number(actor.sessionVersion)!==Number(req.user.sessionVersion??0))fail(403,'Current authorized account required');
+    const authority=decision?await decisionAccess.authorize(models,req,id,t,true):null;
     if(!employee)fail(404,'Employee account not found');
     const previous=await ProbationEvent.findOne({where:{commandKey:key},transaction:t});if(previous){if(previous.payloadHash!==hash)fail(409,'Command key is bound to different content or actor');return{replayed:true,appliedVersion:previous.version};}
     let record=await ProbationCase.findOne({where:{employeeId:id},transaction:t,lock:t.LOCK.UPDATE});
@@ -56,7 +60,7 @@ exports.command=async(req,res)=>{try{
       else if(record.status!=='active')fail(409,'Reopen the probation record before editing');
       record.version++;
     }
-    const details={reason:input.reason,before};
+    const details={reason:input.reason,before,actor:{id:actor.id,fullName:actor.fullName,role:actor.role},...(authority&&{authorization:{permission:'probation.decisions.approve',grantId:authority.grant.id,grantVersion:authority.grant.version,employeeId:id}})};
     if(input.action==='extend'){if(input.endDate<=record.endDate)fail(400,'Extension must end after the current end date');record.endDate=input.endDate;record.evaluationDate=input.evaluationDate;}
     if(input.action==='reschedule')record.evaluationDate=input.evaluationDate;
     if(['confirm','terminate'].includes(input.action)){if(input.decisionDate<record.startDate)fail(400,'Decision date precedes probation start');record.status=input.action==='confirm'?'confirmed':'terminated';record.decisionDate=input.decisionDate;}
@@ -66,7 +70,8 @@ exports.command=async(req,res)=>{try{
     await ProbationEvent.create({caseId:record.id,actorId:actor.id,sourceId:input.sourceId??null,commandKey:key,payloadHash:hash,version:record.version,action:input.action,details},{transaction:t});
     return{replayed:false,appliedVersion:record.version};
   });
-  return res.json({success:true,...outcome,data:await readSnapshot(id)});
+  const data=['extend','confirm','terminate','reopen'].includes(input.action)?await sequelize.transaction({isolationLevel:'READ COMMITTED'},async t=>{const scope=await decisionAccess.authorize(models,req,id,t,true);return{...await snapshot(id,t),canDecide:true,grantVersion:scope.grant.version};}):await readSnapshot(id);
+  return res.json({success:true,...outcome,data});
 }catch(e){return error(res,e);}};
 exports.list=async(req,res)=>{try{
   if(Object.keys(req.query).some(k=>!['through','page'].includes(k))||!civil(req.query.through))fail(400,'Explicit through date (YYYY-MM-DD) required');
@@ -74,3 +79,5 @@ exports.list=async(req,res)=>{try{
   const data=await sequelize.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async t=>{const where={status:'active',endDate:{[Op.lte]:req.query.through}},count=await ProbationCase.count({where,transaction:t}),rows=await ProbationCase.findAll({where,order:[['endDate','ASC'],['id','ASC']],limit:50,offset:(page-1)*50,transaction:t});const ids=rows.map(r=>r.employeeId);const people=ids.length?await User.findAll({where:{id:ids},attributes:attrs,transaction:t}):[];return{rows,people,total:count,page,totalPages:Math.ceil(count/50),through:req.query.through};});
   return res.json({success:true,data});
 }catch(e){return error(res,e);}};
+
+exports.snapshot=snapshot;
