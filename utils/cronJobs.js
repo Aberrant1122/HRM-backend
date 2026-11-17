@@ -7,6 +7,13 @@ class CronJobs {
    * @param {Object} io - Socket.IO instance
    */
   static init(io) {
+    let probationReminderRunning=false;
+    cron.schedule('*/5 * * * *', async () => {
+      if(probationReminderRunning)return; probationReminderRunning=true;
+      try{await require('./probationReminderProducer').run(require('../models'));}
+      catch{console.error('Probation expiry reminder generation failed');}
+      finally{probationReminderRunning=false;}
+    });
     // Run overdue task check every day at 9:00 AM
     cron.schedule('0 9 * * *', async () => {
       console.log('Running overdue task notification job...');
