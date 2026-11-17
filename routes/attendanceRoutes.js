@@ -16,6 +16,8 @@ const { isAdmin, isAdminOrManager } = require("../middleware/authMiddleware");
 const attendanceMultipart = require("../middleware/attendanceMultipart");
 const recovery = require("../services/attendanceRecovery")(require("../models"));
 const facts = require("../controllers/attendanceFacts")(require("../models"));
+const coverage=require("../controllers/attendanceCoverage")(require("../models"));
+router.get('/coverage/options',isAdmin,coverage.options);router.get('/coverage/records',isAdmin,coverage.records);router.get('/coverage',isAdmin,coverage.coverage);
 const corrections = require('../controllers/attendanceCorrections')(require('../models'));
 const correctionPermissions=require('../controllers/attendanceCorrectionPermissions')(require('../models'));
 router.get('/correction-access',correctionPermissions.access);
