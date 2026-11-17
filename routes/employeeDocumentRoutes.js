@@ -16,7 +16,7 @@ router.post('/roles/commands',roles.command);
 router.get('/',c.list);
 router.get('/employee/:employeeId',c.list);
 router.get('/revisions/:revisionId/download',(req,res)=>c.download(req,res));
-router.post('/uploads',require('../middleware/handbookUpload'),c.upload);
+router.post('/uploads',require('../middleware/employeeDocumentUpload'),c.upload);
 router.get('/:documentId/revisions',c.revisions);
 router.get('/:documentId',c.read);
 module.exports=router;

@@ -18,7 +18,7 @@ module.exports=(m,c)=>{
   router.get('/mine',action(async(req,t)=>{
     const uid=await recipient(req,t);
     const before=req.query.before===undefined?null:c.id(req.query.before);
-    const rows=await select('SELECT d.revisionId,d.sharedAt,d.acknowledgedAt,r.title,r.number FROM employee_document_deliveries d JOIN employee_document_revisions r ON r.id=d.revisionId WHERE d.recipientId = ? AND (? IS NULL OR d.revisionId < ?) ORDER BY d.revisionId DESC LIMIT 51',t,[uid,before,before]);
+    const rows=await select("SELECT d.revisionId,d.sharedAt,d.acknowledgedAt,r.title,r.number,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(r.attachment,'$.format')),'pdf') format,JSON_UNQUOTE(JSON_EXTRACT(r.attachment,'$.filename')) filename FROM employee_document_deliveries d JOIN employee_document_revisions r ON r.id=d.revisionId WHERE d.recipientId = ? AND (? IS NULL OR d.revisionId < ?) ORDER BY d.revisionId DESC LIMIT 51",t,[uid,before,before]);
     return {rows:rows.slice(0,50),hasMore:rows.length>50};
   }));
   router.get('/mine/:revisionId/download',(req,res)=>c.download(req,res,(t,id)=>owned(req,t,id)));
