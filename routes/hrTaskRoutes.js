@@ -4,7 +4,7 @@ const notices=require('../controllers/hrTaskNoticeController')(models,c);
 router.get('/notices',notices.list);router.post('/notices/:id/read',notices.read);
 router.get('/access',p.access);router.get('/mine',p.mineList);router.get('/mine/:taskId',p.mineRead);router.post('/mine/commands',p.submit);
 router.get('/review',p.reviewList);router.get('/review/:taskId',p.reviewRead);router.post('/review/commands',p.approve);
-router.use(isAdmin);router.post('/notices',notices.send);router.get('/approval-permissions/:userId',p.permissionRead);router.post('/approval-permissions/commands',p.permissionCommand);
+router.use(isAdmin);router.get('/approval-accounts',p.permissionAccounts);router.post('/notices',notices.send);router.get('/approval-permissions/:userId',p.permissionRead);router.post('/approval-permissions/commands',p.permissionCommand);
 const reminders=require('../controllers/hrReminderController');
 router.get('/reminders',reminders.list);router.post('/reminders',reminders.write);
 router.post('/checklist/:kind/:itemId',require('../controllers/assignChecklistTask')(models,c));

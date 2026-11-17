@@ -25,7 +25,7 @@ module.exports=({sequelize,HrTask:Task,HrTaskNotice:Notice,HrTaskApprovalGrant:G
     if(stage==='approval'&&!approvalRecipientId)fail(400,"Choose an eligible approval recipient");
     const recipientId=stage==='approval'?approvalRecipientId:task.assigneeId;
     const recipient=users.get(recipientId);
-    if(!recipient||recipient.status!=="active"||!["employee","manager","admin"].includes(recipient.role))fail(409,"Notice recipient must be an active internal account");
+    if(!recipient||recipient.status!=="active"||!["employee","manager","admin","hr"].includes(recipient.role))fail(409,"Notice recipient must be an active internal account");
     if(stage==='approval'){
       const grant=await Grant.findByPk(recipientId,{transaction,lock:transaction.LOCK.UPDATE});
       if(!grant?.active||recipientId===task.assigneeId||recipientId===task.submittedBy||task.submittedBy!==task.assigneeId||!task.submittedAt)fail(409,"Recipient must have current independent task approval permission");
