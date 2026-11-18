@@ -33,6 +33,7 @@ router.use("/notifications", notificationRoutes);
 router.use("/clients", clientRoutes);
 router.use("/departments", departmentRoutes);
 router.use("/leaves", leaveRoutes);
+router.use("/payroll-access", require("../controllers/payrollAccessRoutes")(require("../models")));
 router.use("/payroll", payrollRoutes);
 router.use("/project-communications", projectCommunicationRoutes);
 router.use("/dashboard", dashboardRoutes);
@@ -72,3 +73,5 @@ router.use('/recorded-notice-coverage', require('./recordedNoticeCoverageRoutes'
 router.use('/recorded-leave-coverage', require('./recordedLeaveCoverageRoutes'));
 router.use('/leave-category-drafts', require('./leaveCategoryDraftRoutes'));
 module.exports = router;
+
+
