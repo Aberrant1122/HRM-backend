@@ -24,7 +24,7 @@ function calculate({from,through,assignments,attendance,leaves,rules:input,overr
    const record=records[0],status=record.status,start=clock.storedUtc(record.clockInRaw),end=clock.storedUtc(record.clockOutRaw);
    if(status==='absent'){
     if(record.clockInRaw||record.clockOutRaw){flags.push('Absent fact also contains clocks');unresolved=true;}
-    if(working&&rules.attendanceRequired){if(leaveUnits){if(rules.leaveOverlap==='block'){flags.push('Stored absence and approved leave overlap');unresolved=true;}}else absenceUnits=1;}
+    if(working&&rules.attendanceRequired){absenceUnits=1;if(leaveUnits){if(rules.leaveOverlap==='block'){flags.push('Stored absence and approved leave overlap');unresolved=true;}else absenceUnits=Math.max(0,1-leaveUnits);}}
    }else if(['leave','on-leave'].includes(status)){if(!leaveUnits&&working){flags.push('Stored leave lacks a verified charged leave source');unresolved=true;}}
    else if(['present','half-day'].includes(status)&&needsClocks){
     if(start===null||end===null){flags.push('Missing or unsupported UTC clock pair');unresolved=true;}

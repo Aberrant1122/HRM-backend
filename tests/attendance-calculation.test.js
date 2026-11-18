@@ -22,3 +22,8 @@ test('declared monetary rounding stage and tie mode produce exact cents',()=>{
 test('local shift boundaries reject DST folds/gaps and convert explicit supported zones',()=>{
  assert.equal(clock.instant('2026-11-01','01:30','America/New_York').state,'ambiguous');assert.equal(clock.instant('2026-03-08','02:30','America/New_York').state,'nonexistent-or-unsupported');assert.equal(clock.instant('2026-11-18','09:00','Asia/Karachi').instant,Date.parse('2026-11-18T04:00:00Z'));assert.equal(clock.storedUtc('2026-02-30 09:00:00'),null);assert.equal(clock.storedUtc('2026-11-18 09:00:00'),Date.parse('2026-11-18T09:00:00Z'));
 });
+
+test('verified half-day leave covers only half of an explicitly absent working day',()=>{
+ const leaf={id:9,userId:2,leaveTypeId:1,version:2,status:'approved',startDate:'2036-02-02',endDate:'2036-02-02',leaveMode:'half-day',totalDays:.5};leaf.approval={after:{...leaf},leaveType:{id:1,is_paid:true},appliedPolicy:{rules:{resetMonthDay:'01-01',crossYearRule:'split',countingBasis:'calendar-days'},periods:[{periodStart:'2036-01-01',periodEnd:'2036-12-31',units:.5}]}};
+ const input={attendance:[{id:1,date:'2036-02-02',status:'absent'}],leaves:[leaf]},paid=calculate(input);assert.deepEqual(paid.unresolvedDates,[]);assert.equal(paid.days[0].computed.absenceUnits,.5);assert.equal(paid.totals.unpaidUnits,.5);assert.equal(paid.totals.unpaidDeduction,'50.00');leaf.approval.leaveType.is_paid=false;const unpaid=calculate(input);assert.equal(unpaid.days[0].computed.absenceUnits,.5);assert.equal(unpaid.days[0].computed.unpaidLeaveUnits,.5);assert.equal(unpaid.totals.unpaidUnits,1);assert.equal(unpaid.totals.unpaidDeduction,'100.00');assert.equal(calculate({...input,rules:{...rules,leaveOverlap:'block'}}).unresolvedDates.length,1);
+});
