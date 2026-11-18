@@ -2,6 +2,7 @@ const router=require('express').Router(),m=require('../models'),c=require('../co
 router.use((req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
 router.use('/deliveries',require('../controllers/documentDeliveryRoutes')(m,c));
 router.use(c.authorize);
+router.use('/signatures',require('../controllers/documentSignatureRoutes')(m,c));
 const exchanges = require('../controllers/documentExchangeController')(m,c);
 router.get('/exchanges',exchanges.list);
 router.post('/exchanges/commands',exchanges.command);
