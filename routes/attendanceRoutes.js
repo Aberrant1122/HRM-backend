@@ -19,6 +19,8 @@ const facts = require("../controllers/attendanceFacts")(require("../models"));
 const coverage=require("../controllers/attendanceCoverage")(require("../models"));
 const schedules=require('../controllers/workScheduleDefinitions')(require('../models'));
 router.get('/schedule-definitions',isAdmin,schedules.list);router.get('/schedule-definitions/:id',isAdmin,schedules.read);router.post('/schedule-definitions/commands',isAdmin,schedules.command);
+const assignments=require('../controllers/workScheduleAssignments')(require('../models'));
+router.get('/schedule-assignments/employee/:employeeId',isAdmin,assignments.list);router.get('/schedule-assignments/employee/:employeeId/preview',isAdmin,assignments.preview);router.get('/schedule-assignments/:id',isAdmin,assignments.read);router.post('/schedule-assignments/commands',isAdmin,assignments.command);
 router.get('/coverage/options',isAdmin,coverage.options);router.get('/coverage/records',isAdmin,coverage.records);router.get('/coverage',isAdmin,coverage.coverage);
 const corrections = require('../controllers/attendanceCorrections')(require('../models'));
 const correctionPermissions=require('../controllers/attendanceCorrectionPermissions')(require('../models'));
