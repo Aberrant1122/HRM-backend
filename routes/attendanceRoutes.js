@@ -17,6 +17,8 @@ const attendanceMultipart = require("../middleware/attendanceMultipart");
 const recovery = require("../services/attendanceRecovery")(require("../models"));
 const facts = require("../controllers/attendanceFacts")(require("../models"));
 const coverage=require("../controllers/attendanceCoverage")(require("../models"));
+const schedules=require('../controllers/workScheduleDefinitions')(require('../models'));
+router.get('/schedule-definitions',isAdmin,schedules.list);router.get('/schedule-definitions/:id',isAdmin,schedules.read);router.post('/schedule-definitions/commands',isAdmin,schedules.command);
 router.get('/coverage/options',isAdmin,coverage.options);router.get('/coverage/records',isAdmin,coverage.records);router.get('/coverage',isAdmin,coverage.coverage);
 const corrections = require('../controllers/attendanceCorrections')(require('../models'));
 const correctionPermissions=require('../controllers/attendanceCorrectionPermissions')(require('../models'));
