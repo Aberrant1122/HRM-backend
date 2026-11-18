@@ -28,7 +28,7 @@ module.exports = (sequelize, DataTypes) => {
         verifyIntegrity() {
             const crypto = require("crypto");
             if (!this.snapshot || !this.snapshot_hash) return false;
-            const currentHash = crypto.createHash("sha256").update(JSON.stringify(this.snapshot)).digest("hex");
+            const currentHash = this.snapshot.kind === "reviewed-attendance-v1" ? require("../utils/attendanceCalculationSources").hash(this.snapshot) : crypto.createHash("sha256").update(JSON.stringify(this.snapshot)).digest("hex");
             return currentHash === this.snapshot_hash;
         }
     }

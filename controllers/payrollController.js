@@ -32,8 +32,7 @@ const createPayrollPeriod = async (req, res) => {
             });
         }
 
-        // Refuse silent population divergence before creating any payroll rows.
-        const populationScope = await require('../services/legacyPopulationReview')(db).assertReconciled('payroll', { from: startDate, to: endDate, transaction, lock: true, actor: req.user });
+        await require('../utils/reviewedPayrollGuard').actor(db,req.user,transaction);
 
         // 2. Check for overlapping payroll periods
         const overlappingPeriod = await PayrollPeriod.findOne({
@@ -81,83 +80,9 @@ const createPayrollPeriod = async (req, res) => {
             { transaction }
         );
 
-        // 4. Fetch all active employees
-        const employees = await User.findAll({
-            transaction,
-            where: {
-                ...require('../utils/employeeCohort').where(),
-                status: "active",
-            },
-            include: [
-                {
-                    model: PayrollProfile,
-                    as: "payrollProfile",
-                },
-            ],
-        });
-
-        if (employees.length === 0) {
-            await transaction.rollback();
-            return res.status(400).json({
-                success: false,
-                message: "No active employees found to process payroll.",
-            });
-        }
-
-        // 5. Filter employees with payroll profiles
-        const employeesWithProfile = employees.filter((emp) => emp.payrollProfile);
-        const employeesWithoutProfile = employees.filter((emp) => !emp.payrollProfile);
-
-        if (employeesWithProfile.length === 0) {
-            await transaction.rollback();
-            return res.status(400).json({
-                success: false,
-                message: "No employees with payroll profiles found. Please create payroll profiles before generating payroll.",
-            });
-        }
-
-        // Log warning about skipped employees
-        if (employeesWithoutProfile.length > 0) {
-            const skippedNames = employeesWithoutProfile.map((emp) => emp.fullName).join(", ");
-            console.warn(`⚠️ Skipping employees without payroll profiles: ${skippedNames}`);
-        }
-
-        for (const employee of [...employeesWithProfile].sort((a,b)=>a.payrollProfile.id-b.payrollProfile.id)) await require('../utils/payrollCurrency').requirePkr(db,'profile',employee.payrollProfile.id,transaction);
-
-        // 6. Create employee_payroll rows only for employees with profiles
-        const employeePayrolls = employeesWithProfile.map((emp) => ({
-            payroll_period_id: payrollPeriod.id,
-            currency: 'PKR',
-            employee_id: emp.id,
-            gross_salary: 0,
-            total_deductions: 0,
-            net_salary: 0,
-            snapshot: {},
-            status: "draft",
-            locked: false,
-        }));
-
-        await EmployeePayroll.bulkCreate(employeePayrolls, {
-            transaction,
-            fields: ["payroll_period_id", "currency", "employee_id", "gross_salary", "total_deductions", "net_salary", "snapshot", "status", "locked"]
-        });
-
+        // Membership is explicit per reviewed run; an empty period never infers eligibility from login roles.
         await transaction.commit();
-
-        const response = {
-            success: true,
-            message: "Payroll period generated successfully",
-            data: {
-                payrollPeriod,
-                total_employees_processed: employeesWithProfile.length,
-                populationScope,
-            },
-        };
-
-        // Add warning about skipped employees if any
-        if (employeesWithoutProfile.length > 0) {
-            response.warning = `${employeesWithoutProfile.length} employee(s) skipped due to missing payroll profiles: ${employeesWithoutProfile.map(e => e.fullName).join(", ")}`;
-        }
+        const response = {success:true,message:"Empty draft period created; add explicitly selected reviewed attendance runs",data:{payrollPeriod,total_employees_processed:0,populationScope:{basis:'explicit-reviewed-run',selectedAccounts:0}}};
 
         return res.status(201).json(response);
     } catch (error) {
@@ -188,7 +113,7 @@ const calculatePayroll = async (req, res) => {
         });
     } catch (error) {
         console.error("Error calculating payroll:", error);
-        return res.status(400).json({
+        return res.status(Number.isInteger(error.code)?error.code:400).json({
             success: false,
             message: error.message || "Failed to calculate payroll",
         });
@@ -213,7 +138,7 @@ const bulkCalculatePayroll = async (req, res) => {
 
     } catch (error) {
         console.error("Error bulk calculating payroll:", error);
-        return res.status(400).json({
+        return res.status(Number.isInteger(error.code)?error.code:400).json({
             success: false,
             message: error.message || "Failed to bulk calculate payroll",
         });
@@ -240,6 +165,11 @@ const addAdjustment = async (req, res) => {
         if (!payroll) {
             await transaction.rollback();
             return res.status(404).json({ success: false, message: "Payroll record not found." });
+        }
+
+        if (payroll.locked || ['reviewed','approved','paid'].includes(payroll.status)) {
+            await transaction.rollback();
+            return res.status(409).json({success:false,message:'Reviewed or finalized payroll is retained. Prepare a separately reviewed correction record.'});
         }
 
         // 2. Create Adjustment (Model validations will trigger here)
@@ -340,10 +270,12 @@ const addToAuditLog = (currentLog, action, user, prevStatus, newStatus) => {
  * Transition Payroll Period Status with Strict State Machine Logic
  */
 const updatePayrollPeriodStatus = async (req, res, targetStatus, allowedPrevStatus) => {
+    try {
     const result = await sequelize.transaction(async (transaction) => {
         const { id } = req.params;
 
         // Use row-level locking on the period to prevent concurrent status updates
+        await require('../utils/reviewedPayrollGuard').actor(db,req.user,transaction);
         const period = await PayrollPeriod.findByPk(id, {
             attributes: { include: ["audit_log"] },
             lock: transaction.LOCK.UPDATE,
@@ -372,6 +304,7 @@ const updatePayrollPeriodStatus = async (req, res, targetStatus, allowedPrevStat
             } };
         }
 
+        await require('../utils/reviewedPayrollGuard').periodTransition(db,period,transaction);
         const prevStatus = period.status;
         period.status = targetStatus;
         period.audit_log = addToAuditLog(period.audit_log, `Status update to ${targetStatus}`, req.user, prevStatus, targetStatus);
@@ -402,6 +335,9 @@ const updatePayrollPeriodStatus = async (req, res, targetStatus, allowedPrevStat
         } };
     });
     return res.status(result.status).json(result.body);
+    } catch (error) {
+        return res.status(Number.isInteger(error.code) ? error.code : 503).json({success:false,message:Number.isInteger(error.code) ? error.message : "Payroll review unavailable; reload current inputs"});
+    }
 };
 
 
