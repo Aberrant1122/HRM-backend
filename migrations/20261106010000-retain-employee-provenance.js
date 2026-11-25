@@ -4,7 +4,8 @@ module.exports = {
     if (!(await qi.describeTable('users')).hasEmployeeHistory) {
       await qi.addColumn('users', 'hasEmployeeHistory', { type: S.BOOLEAN, allowNull: false, defaultValue: false });
     }
-    await qi.sequelize.query(`UPDATE users u SET hasEmployeeHistory = 1 WHERE u.role = 'employee'
+    // Preserve historical timestamps even on legacy ON UPDATE timestamp columns.
+    await qi.sequelize.query(`UPDATE users u SET hasEmployeeHistory = 1, updatedAt = updatedAt WHERE u.role = 'employee'
       OR EXISTS (SELECT 1 FROM attendances a WHERE a.userId = u.id)
       OR EXISTS (SELECT 1 FROM leave_requests l WHERE l.userId = u.id)
       OR EXISTS (SELECT 1 FROM payroll_profiles p WHERE p.employee_id = u.id)
