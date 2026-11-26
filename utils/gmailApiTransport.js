@@ -22,6 +22,8 @@ function createGmailApiTransport(options){
   return {name:'gmail-https',version:'1.0.0',
     verify(callback){const result=token().then(()=>true);if(typeof callback==='function'){result.then(value=>callback(null,value),callback);return;}return result;},
     send(mail,callback){(async()=>{
+      // Fill only missing From for existing invitation/welcome callers before MIME serialization.
+      if(mail.data.from===undefined&&!mail.message.getHeader('From'))mail.message.setHeader('From',sender);
       if(String(mail.message.getEnvelope().from||'').toLowerCase()!==sender.toLowerCase())throw failure('EMAIL_SENDER');
       const access=await token();mail.message.keepBcc=true;
       const stream=mail.message.createReadStream(),chunks=[];let bytes=0;
