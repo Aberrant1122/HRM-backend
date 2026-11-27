@@ -1,0 +1,25 @@
+'use strict';
+module.exports={async up(q,D){
+ const id=()=>({type:D.INTEGER,primaryKey:true,autoIncrement:true});
+ const str=(n=255,nullable=false)=>({type:D.STRING(n),allowNull:nullable});
+ const fk=table=>({type:D.INTEGER,allowNull:false,references:{model:table,key:'id'},onDelete:'RESTRICT',onUpdate:'RESTRICT'});
+ const dates=()=>({createdAt:{type:D.DATE,allowNull:false},updatedAt:{type:D.DATE,allowNull:false}});
+ const table=async(name,fields)=>q.createTable(name,{id:id(),...fields,...dates()},{charset:'utf8mb4',collate:'utf8mb4_0900_bin'});
+ await table('recruitment_vacancies',{title:str(),description:{type:D.TEXT,allowNull:false},state:str(20),version:{type:D.INTEGER,allowNull:false},createdBy:fk('users')});
+ await table('recruitment_grants',{userId:fk('users'),scopeKey:str(80),capabilities:{type:D.JSON,allowNull:false},active:{type:D.BOOLEAN,allowNull:false},version:{type:D.INTEGER,allowNull:false},grantedBy:fk('users')});
+ await q.addIndex('recruitment_grants',['userId','scopeKey'],{unique:true,name:'recruitment_grant_scope'});
+ await table('recruitment_connections',{provider:str(30),name:str(),active:{type:D.BOOLEAN,allowNull:false}});
+ await table('recruitment_job_mappings',{connectionId:fk('recruitment_connections'),externalJobId:str(),vacancyId:fk('recruitment_vacancies'),active:{type:D.BOOLEAN,allowNull:false}});
+ await q.addIndex('recruitment_job_mappings',['connectionId','externalJobId'],{unique:true,name:'recruitment_external_job'});
+ await table('recruitment_receipts',{connectionId:fk('recruitment_connections'),externalApplicationId:str(),externalJobId:str(),payloadHash:str(64),privatePayloadKey:str(1024),state:str(30),reviewCode:str(60,true)});
+ await q.addIndex('recruitment_receipts',['connectionId','externalApplicationId'],{unique:true,name:'recruitment_delivery_identity'});
+ await q.addIndex('recruitment_receipts',['state','id'],{name:'recruitment_receipt_queue'});
+ await table('recruitment_receipt_conflicts',{receiptId:fk('recruitment_receipts'),payloadHash:str(64),privatePayloadKey:str(1024)});
+ await q.addIndex('recruitment_receipt_conflicts',['receiptId','payloadHash'],{unique:true,name:'recruitment_conflicting_delivery'});
+ await table('recruitment_candidates',{fullName:str(),email:str(),phone:str(100,true)});
+ await table('recruitment_applications',{candidateId:fk('recruitment_candidates'),vacancyId:fk('recruitment_vacancies'),receiptId:fk('recruitment_receipts'),stage:str(30),version:{type:D.INTEGER,allowNull:false},reviewCode:str(60,true)});
+ await q.addIndex('recruitment_applications',['receiptId'],{unique:true,name:'recruitment_receipt_application'});
+ await table('recruitment_documents',{applicationId:fk('recruitment_applications'),privateKey:str(1024),originalName:str(),sha256:str(64),byteLength:{type:D.INTEGER,allowNull:false},format:str(10),state:str(20)});
+ await table('recruitment_events',{subjectKind:str(30),subjectId:{type:D.INTEGER,allowNull:false},action:str(60),actorId:{...fk('users'),allowNull:true},reason:{type:D.TEXT,allowNull:false},details:{type:D.JSON,allowNull:false}});
+ for(const operation of ['UPDATE','DELETE'])await q.sequelize.query(`CREATE TRIGGER recruitment_event_no_${operation.toLowerCase()} BEFORE ${operation} ON recruitment_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Recruitment audit history is immutable'`);
+},async down(){throw Error('Retain recruitment intake and audit history; use a reviewed forward migration');}};
