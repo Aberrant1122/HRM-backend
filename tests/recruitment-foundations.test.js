@@ -32,3 +32,18 @@ test('local private storage encrypts bytes, verifies GCM, refuses mutation and t
  await assert.rejects(store.putImmutable(objectKey,Buffer.from('changed')),/conflict/);await assert.rejects(store.putImmutable('../outside',bytes),/Invalid private object key/);
  encrypted[encrypted.length-1]^=1;await fs.writeFile(file,encrypted);await assert.rejects(store.read(objectKey),/integrity/);
 });
+test('interrupted private write leaves no committed partial object and identical retry succeeds',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'hrm-recruitment-interrupted-synthetic-')),store=require('../services/recruitment/encryptedLocalStore')({root,key:crypto.randomBytes(32)}),bytes=Buffer.from('Synthetic interrupted CV'),objectKey='recruitment/cv/1/'+crypto.createHash('sha256').update(bytes).digest('hex');
+ const originalOpen=fs.open;let injected=false;
+ fs.open=async(...args)=>{const handle=await originalOpen(...args);if(String(args[0]).includes('.pending-')&&!injected){injected=true;const originalWrite=handle.writeFile.bind(handle);handle.writeFile=async payload=>{await originalWrite(payload.subarray(0,10));throw Object.assign(Error('Synthetic EIO'),{code:'EIO'});};}return handle;};
+ try{await assert.rejects(store.putImmutable(objectKey,bytes),/Synthetic EIO/);}finally{fs.open=originalOpen;}
+ const final=path.join(root,...objectKey.split('/'))+'.enc';await assert.rejects(fs.stat(final),e=>e.code==='ENOENT');
+ await store.putImmutable(objectKey,bytes);assert.deepEqual(await store.read(objectKey),bytes);
+ assert.equal((await fs.readdir(path.dirname(final))).filter(n=>n.includes('.pending-')).length,0);
+});
+test('concurrent private writers publish one valid immutable object without replacing it',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'hrm-recruitment-concurrent-synthetic-')),store=require('../services/recruitment/encryptedLocalStore')({root,key:crypto.randomBytes(32)}),bytes=Buffer.from('Synthetic concurrent CV'),objectKey='recruitment/cv/1/'+crypto.createHash('sha256').update(bytes).digest('hex');
+ const result=await Promise.all(Array.from({length:8},()=>store.putImmutable(objectKey,bytes)));assert.equal(new Set(result).size,1);assert.deepEqual(await store.read(objectKey),bytes);
+ const final=path.join(root,...objectKey.split('/'))+'.enc',before=await fs.readFile(final);await assert.rejects(store.putImmutable(objectKey,Buffer.from('Other content')),/conflict/);assert.deepEqual(await fs.readFile(final),before);
+ assert.equal((await fs.readdir(path.dirname(final))).filter(n=>n.includes('.pending-')).length,0);
+});

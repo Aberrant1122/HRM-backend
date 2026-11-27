@@ -13,8 +13,19 @@ module.exports=({root,key})=>{
    const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv),encrypted=Buffer.concat([cipher.update(bytes),cipher.final()]);
    const payload=Buffer.concat([Buffer.from('HRMR1'),iv,cipher.getAuthTag(),encrypted]);
    await fs.mkdir(path.dirname(destination),{recursive:true,mode:0o700});
-   try{const handle=await fs.open(destination,'wx',0o600);try{await handle.writeFile(payload);await handle.sync();}finally{await handle.close();}}
-   catch(error){if(error.code!=='EEXIST')throw Error('Private object save failed');const prior=decrypt(await fs.readFile(destination));if(!prior.equals(bytes))throw Error('Immutable private object conflict');}
+   // Publish only a complete, synchronized ciphertext. The unique temp is on the
+   // same filesystem so link() atomically creates the final name without replacing it.
+   const temporary=destination+'.pending-'+crypto.randomUUID();let owned=false;
+   try{
+    const handle=await fs.open(temporary,'wx',0o600);owned=true;
+    try{await handle.writeFile(payload);await handle.sync();}finally{await handle.close();}
+    try{await fs.link(temporary,destination);}
+    catch(error){if(error.code!=='EEXIST')throw Error('Private object publication failed');const prior=decrypt(await fs.readFile(destination));if(!prior.equals(bytes))throw Error('Immutable private object conflict');}
+   }finally{
+    // Only this invocation's unpublished temporary name is removed. A committed
+    // final object, concurrent writer's temp, and historical orphans are never deleted.
+    if(owned)await fs.unlink(temporary).catch(()=>{});
+   }
    return objectKey;
   },
   async read(objectKey){try{return decrypt(await fs.readFile(file(objectKey)));}catch{throw Error('Private object unavailable or integrity check failed');}}

@@ -34,11 +34,11 @@ module.exports=({sequelize,models:m,User,privateStore,resolveIndeedSecret})=>{
     const existing=await m.Conflict.findOne({where:{receiptId:receipt.id,payloadHash:hash},transaction:t});
     if(!existing){await m.Conflict.create({receiptId:receipt.id,payloadHash:hash,privatePayloadKey:key},{transaction:t});await event(t,'receipt',receipt.id,'conflicting_delivery',null,'Provider reused application ID with different bytes',{payloadHash:hash});}
     // Durable acknowledgement prevents endless provider retries; never overwrite first delivery.
-    return {httpStatus:202,receiptId:receipt.id,replayed:!!existing,reviewRequired:true};
+    return {httpStatus:200,receiptId:receipt.id,replayed:!!existing,reviewRequired:true};
    }
    receipt=await m.Receipt.create({connectionId,externalApplicationId:body.id,externalJobId:body.job.jobId,payloadHash:hash,privatePayloadKey:key,state:'pending',reviewCode:null},{transaction:t});
    await event(t,'receipt',receipt.id,'delivery_received',null,'Authenticated provider delivery retained',{payloadHash:hash});
-   return {httpStatus:202,receiptId:receipt.id,replayed:false};
+   return {httpStatus:200,receiptId:receipt.id,replayed:false};
   });
  }
  async function materialize(receiptId){
