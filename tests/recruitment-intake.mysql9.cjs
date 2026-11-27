@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=requ
 const {Sequelize,DataTypes:D}=require('sequelize');
 let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>main(input.trim()).catch(e=>{console.error(JSON.stringify({ok:false,code:e.code||e.name,message:e.name==='AssertionError'?e.message:'SQL/test details suppressed'}));process.exitCode=1;}));
 async function main(password){
- const schema=process.env.RECRUITMENT_PREVIEW_PORT?'hrm_recruitment_synthetic_20261127_preview_v9':'hrm_recruitment_synthetic_20261127_v8',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
+ const schema=process.env.RECRUITMENT_PREVIEW_PORT?'hrm_recruitment_synthetic_20261127_preview_v10':'hrm_recruitment_synthetic_20261127_v8',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
  let db;
  try{
   const [[target]]=await server.query('SELECT @@port port,@@version version');assert.equal(target.port,13510);assert.match(target.version,/^9\./);
@@ -82,7 +82,7 @@ async function main(password){
   if(process.env.RECRUITMENT_PREVIEW_PORT){app.post('/api/auth/login',async(req,res)=>{if(req.body.email!=='recruitment@example.invalid'||req.body.password!=='SyntheticOnly!27')return res.status(401).json({message:'Invalid synthetic login'});const user=await User.findByPk(1);res.json({token:jwt.sign(session(1),fixtureSecret,{expiresIn:'2h'}),user:{id:1,role:'admin',fullName:user.fullName,email:'recruitment@example.invalid'}});});app.get('/api/auth/me',authenticated,async(req,res)=>res.json({success:true,user:{id:req.user.id,role:req.user.role,fullName:'Synthetic Admin',email:'recruitment@example.invalid'}}));}
   // Preview-only fault injection: commit once, lose the response, then permit exact UUID retry.
   let droppedSyntheticResponse=false;
-  if(process.env.RECRUITMENT_PREVIEW_PORT)app.use('/api/recruitment',(req,res,next)=>{if(req.body?.reason==='Synthetic uncertain browser'&&!droppedSyntheticResponse){const json=res.json.bind(res);res.json=body=>{if(body.success){droppedSyntheticResponse=true;req.socket.destroy();return res;}return json(body);};}next();});
+  if(process.env.RECRUITMENT_PREVIEW_PORT)app.use('/api/recruitment',(req,res,next)=>{if(req.body?.reason==='Synthetic uncertain browser'&&!droppedSyntheticResponse){const json=res.json.bind(res);res.json=body=>{if(body.success){droppedSyntheticResponse=true;res.status(503);return json({success:false,code:'SYNTHETIC_RESPONSE_INTERRUPTED',message:'Synthetic response interrupted after commit; retry the retained command.'});}return json(body);};}next();});
   app.use('/api/recruitment',authenticated,require('../routes/recruitmentRoutes')({core:svc,queries}));
   const http=await new Promise(resolve=>{const server=app.listen(Number(process.env.RECRUITMENT_PREVIEW_PORT||0),'127.0.0.1',()=>resolve(server));});
   try{
