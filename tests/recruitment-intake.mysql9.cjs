@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=requ
 const {Sequelize,DataTypes:D}=require('sequelize');
 let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>main(input.trim()).catch(e=>{console.error(JSON.stringify({ok:false,code:e.code||e.name,message:e.name==='AssertionError'?e.message:'SQL/test details suppressed'}));process.exitCode=1;}));
 async function main(password){
- const schema='hrm_recruitment_synthetic_20261127_v2',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
+ const schema='hrm_recruitment_synthetic_20261127_v3',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
  let db;
  try{
   const [[target]]=await server.query('SELECT @@port port,@@version version');assert.equal(target.port,13510);assert.match(target.version,/^9\./);
@@ -30,7 +30,7 @@ async function main(password){
   const payload=(id,job='job-A')=>({id,job:{jobId:job},applicant:{fullName:'Synthetic Applicant',email:'person@example.invalid',resume:{file:{fileName:'synthetic.pdf',data:Buffer.from('%PDF-1.7 synthetic').toString('base64')}}},schemaVersion:'1.99',unknownFutureField:'retained'});
   const signed=body=>{const raw=Buffer.from(JSON.stringify(body));return {connectionId:1,raw,signature:crypto.createHmac('sha1',secret).update(raw).digest('base64')};};
   const concurrent=await Promise.all([1,2,3].map(()=>svc.acceptIndeed(signed(payload('apply-1')))));assert.equal(new Set(concurrent.map(x=>x.receiptId)).size,1);assert.equal(await m.Receipt.count(),1);
-  const first=await svc.materialize(concurrent[0].receiptId);assert.equal((await svc.materialize(concurrent[0].receiptId)).replayed,true);assert.equal(await m.Candidate.count(),1);
+  const workers=await Promise.all([1,2,3].map(()=>svc.materialize(concurrent[0].receiptId)));assert.equal(new Set(workers.map(x=>x.applicationId)).size,1);const first=workers[0];assert.equal((await svc.materialize(concurrent[0].receiptId)).replayed,true);assert.equal(await m.Candidate.count(),1);
   const altered=payload('apply-1');altered.applicant.fullName='Changed provider data';const conflict=await svc.acceptIndeed(signed(altered));assert.equal(conflict.httpStatus,202);assert.equal(conflict.reviewRequired,true);await svc.acceptIndeed(signed(altered));assert.equal(await m.Conflict.count(),1);assert.equal((await m.Candidate.findOne()).fullName,'Synthetic Applicant');
   const unknown=await svc.acceptIndeed(signed(payload('apply-unknown','not-mapped')));assert.equal((await svc.materialize(unknown.receiptId)).code,'JOB_MAPPING_REQUIRED');assert.equal(await m.Candidate.count(),1);
   await m.Mapping.create({connectionId:1,externalJobId:'not-mapped',vacancyId:b.vacancyId,active:true});const other=await svc.materialize(unknown.receiptId);assert.equal(await m.Candidate.count(),2,'Same email does not merge candidates across deliveries');
