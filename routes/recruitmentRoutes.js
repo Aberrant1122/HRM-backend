@@ -14,13 +14,13 @@ module.exports=({core,queries})=>{
  router.post('/vacancies/:id/state',wrap(r=>core.changeVacancyState(r.user,id(r.params.id),r.body)));
  router.get('/applications/:id',wrap(r=>core.readApplication(r.user,id(r.params.id))));
  router.post('/applications/:id/stage',wrap(r=>core.moveApplication(r.user,id(r.params.id),r.body)));
- router.get('/applications/:id/offers',wrap(r=>queries.offers(r.user,id(r.params.id))));
+ router.get('/applications/:id/offers',wrap(r=>queries.offers(r.user,id(r.params.id),r.query.after)));
  router.post('/applications/:id/offers',wrap(r=>core.draftOffer(r.user,id(r.params.id),r.body)));
  router.get('/offers/:id',wrap(r=>core.readOffer(r.user,id(r.params.id))));
  router.post('/offers/:id/revisions',wrap(r=>core.reviseOffer(r.user,id(r.params.id),r.body)));
  router.post('/offers/:id/approve',wrap(r=>core.approveOffer(r.user,id(r.params.id),r.body)));
  router.get('/grant-users',wrap(r=>queries.grantUsers(r.user,r.query.search)));
- router.get('/grants/:id',wrap(r=>queries.grants(r.user,id(r.params.id))));
+ router.get('/grants/:id',wrap(r=>queries.grants(r.user,id(r.params.id),r.query.after)));
  router.post('/grants/commands',wrap(r=>core.configureGrant(r.user,r.body)));
  router.get('/documents/:id/content',async(req,res)=>{try{const file=await core.readCV(req.user,id(req.params.id));res.setHeader('Content-Type','application/octet-stream');res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(file.originalName).replace(/['()*!]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()));res.setHeader('X-Content-Type-Options','nosniff');res.send(file.bytes);}catch(e){const code=known.has(e.code)?e.code:'RECRUITMENT_UNAVAILABLE';res.status(known.has(e.code)&&[400,403,404,409,423,503].includes(e.status)?e.status:500).json({success:false,code,message:code==='DOCUMENT_QUARANTINED'?'This CV is quarantined pending file safety review.':'Private CV unavailable for this account.'});}});
  return router;

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=requ
 const {Sequelize,DataTypes:D}=require('sequelize');
 let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>main(input.trim()).catch(e=>{console.error(JSON.stringify({ok:false,code:e.code||e.name,message:e.name==='AssertionError'?e.message:'SQL/test details suppressed'}));process.exitCode=1;}));
 async function main(password){
- const schema=process.env.RECRUITMENT_PREVIEW_PORT?'hrm_recruitment_synthetic_20261127_preview_v7':'hrm_recruitment_synthetic_20261127_v6',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
+ const schema=process.env.RECRUITMENT_PREVIEW_PORT?'hrm_recruitment_synthetic_20261127_preview_v7':'hrm_recruitment_synthetic_20261127_v8',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
  let db;
  try{
   const [[target]]=await server.query('SELECT @@port port,@@version version');assert.equal(target.port,13510);assert.match(target.version,/^9\./);
@@ -99,6 +99,10 @@ async function main(password){
    const retainedUsers=await(await request(1,'/grant-users?search=6')).json();assert.ok(retainedUsers.data.some(u=>u.id===6&&u.role==='employee'),'Retained grant remains discoverable after role change');
    const revoke=await request(1,'/grants/commands',command({userId:6,scopeKey:'vacancy:'+a.vacancyId,capabilities:['viewApplications'],active:false,expectedVersion:1}));assert.equal(revoke.status,200,'Admin can revoke retained grant after role/status change');
    assert.equal((await m.Grant.findOne({where:{userId:6}})).active,false);
+   await m.Grant.bulkCreate(Array.from({length:103},(_,i)=>({userId:2,scopeKey:'vacancy:'+(1000+i),capabilities:['viewApplications'],active:false,version:1,grantedBy:1})));
+   const grantPage=await(await request(1,'/grants/2')).json();assert.equal(grantPage.data.rows.length,100);assert.equal(grantPage.data.hasMore,true);
+   const grantNext=await(await request(1,'/grants/2?after='+grantPage.data.rows.at(-1).id)).json();assert.equal(grantNext.data.rows.length,4);assert.equal(grantNext.data.hasMore,false);assert.equal(new Set([...grantPage.data.rows,...grantNext.data.rows].map(g=>g.id)).size,104);
+   const offerPage=await(await request(1,'/applications/'+first.applicationId+'/offers')).json();assert.equal(offerPage.data.rows.length,2);const offerNext=await(await request(1,'/applications/'+first.applicationId+'/offers?after='+offerPage.data.rows[0].id)).json();assert.equal(offerNext.data.rows.length,1);assert.equal(offerNext.data.rows[0].id,offerPage.data.rows[1].id);
    if(process.env.RECRUITMENT_PREVIEW_PORT){console.log(JSON.stringify({syntheticPreview:true,base,credentials:'Documented synthetic fixtures only',productionCalls:0}));await new Promise(resolve=>{process.once('SIGINT',resolve);process.once('SIGTERM',resolve);});}
   }finally{await new Promise(resolve=>http.close(resolve));}
   console.log(JSON.stringify({ok:true,schema,localMysql:target.version,migrationTables:13,authenticatedHTTPAndScopeChecks:true,privateCVHTTPAccess:true,perVacancyPipelineAndStaleMoves:true,HRAdminOnlyOfferApproval:true,AuthorApprovalAllowed:true,ImmutableOfferRevisions:true,CommandRetryAndRevocation:true,concurrentRetrySingleReceipt:true,conflictingBytesRetained:true,mappingRecovery:true,noEmailAutoMerge:true,quarantineAndScopedCVAccess:true,revocationAndStaleSessionDenied:true,transactionRollbackAndRetry:true,immutableAudit:true,productionCalls:0,realCandidateRecords:0}));
