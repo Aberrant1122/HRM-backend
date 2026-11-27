@@ -24,6 +24,11 @@ test('scoped manager grants do not become organization or offer approval authori
  assert.equal(allowed(manager,[{...grant,active:false}],'readCV',4),false);
  assert.equal(allowed({id:7,role:'hr',status:'active'},[{...grant,scopeKey:'organization'}],'approveOffer',5),true);
 });
+test('recruitment composition cannot be enabled in production, staging or Railway',()=>{
+ const {enabled}=require('../services/recruitment/localComposition');assert.equal(enabled({NODE_ENV:'production'}),false);assert.equal(enabled({RECRUITMENT_LOCAL_ENABLED:'false'}),false);
+ assert.equal(enabled({RECRUITMENT_LOCAL_ENABLED:'true',NODE_ENV:'development',APP_ENV:'local'}),true);
+ for(const env of [{RECRUITMENT_LOCAL_ENABLED:'true',NODE_ENV:'production',APP_ENV:'local'},{RECRUITMENT_LOCAL_ENABLED:'true',NODE_ENV:'development',APP_ENV:'staging'},{RECRUITMENT_LOCAL_ENABLED:'true',NODE_ENV:'development',APP_ENV:'local',RAILWAY_ENVIRONMENT_ID:'fixture'}])assert.throws(()=>enabled(env),/restricted/);
+});
 test('local private storage encrypts bytes, verifies GCM, refuses mutation and traversal',async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'hrm-recruitment-synthetic-')),key=crypto.randomBytes(32),store=require('../services/recruitment/encryptedLocalStore')({root,key});
  const bytes=Buffer.from('synthetic private CV bytes'),objectKey='recruitment/cv/1/'+crypto.createHash('sha256').update(bytes).digest('hex');

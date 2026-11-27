@@ -21,6 +21,9 @@ router.use("/auth", authRoutes);
 
 // Protected routes (require valid JWT)
 router.use(authenticate);
+// Recruitment stays disabled everywhere except explicitly configured local development.
+const recruitment = require('../services/recruitment/localComposition').compose(require('../models'));
+if (recruitment) router.use('/recruitment', recruitment);
 router.use(require('../middleware/hrDomainScope'));
 router.use('/employee-documents', require('./employeeDocumentRoutes'));
 router.use('/employment-records', require('./employmentRecordRoutes'));

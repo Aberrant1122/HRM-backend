@@ -52,8 +52,24 @@ module.exports=({sequelize,models:m,User,authorize})=>{
  }
  async function readOffer(session,offerId){const {app}=await offerContext(offerId);return sequelize.transaction(async t=>{await authorize(session,'viewOffers',app.vacancyId,t);await m.Vacancy.findByPk(app.vacancyId,opt(t));const offer=await m.Offer.findByPk(offerId,opt(t)),revisions=await m.OfferRevision.findAll({where:{offerId},order:[['revision','ASC']],transaction:t});await audit(t,'offer',offerId,'offer_read',session,'Authorized offer terms review',{});return {offerId,state:offer.state,version:offer.version,currentRevision:offer.currentRevision,revisions:revisions.map(r=>({revision:r.revision,amount:r.amount,currency:r.currency,payPeriod:r.payPeriod,terms:r.terms,authorId:r.authorId}))};});}
  async function configureGrant(session,body){
-  fields(body,['userId','scopeKey','capabilities','active','expectedVersion']);if(!positive(body.userId)||typeof body.active!=='boolean'||!Array.isArray(body.capabilities)||new Set(body.capabilities).size!==body.capabilities.length||body.capabilities.some(c=>!access.capabilities.has(c)||c==='manageGrants')||!text(body.scopeKey,80))fail('GRANT_FIELDS',400);
-  return run(session,'manageGrants',null,body,'configure_grant',async(t,actor)=>{const target=await User.findByPk(body.userId,opt(t));if(!target||target.status!=='active'||!['hr','manager'].includes(target.role))fail('GRANT_TARGET',400);const match=/^vacancy:([1-9]\d*)$/.exec(body.scopeKey);if(body.scopeKey==='organization'){if(target.role!=='hr')fail('MANAGER_ORGANIZATION_SCOPE',400);}else if(body.scopeKey==='create'){if(body.capabilities.some(c=>c!=='createVacancy'))fail('CREATE_ONLY_SCOPE',400);}else if(!match||!positive(Number(match[1]))||!await m.Vacancy.findByPk(Number(match[1]),opt(t)))fail('GRANT_SCOPE',400);if(target.role==='manager'&&body.capabilities.some(c=>['configurePipeline','approveOffer'].includes(c)))fail('HR_ADMIN_AUTHORITY_REQUIRED',400);const prior=await m.Grant.findOne({where:{userId:body.userId,scopeKey:body.scopeKey},...opt(t)});const before=prior?{active:prior.active,version:prior.version,capabilities:prior.capabilities}:null;let row;if(prior){version(prior,body.expectedVersion);row=await prior.update({active:body.active,capabilities:body.capabilities,version:prior.version+1,grantedBy:actor.id},{transaction:t});}else{if(body.expectedVersion!==null)fail('GRANT_EXPECTED_VERSION',400);row=await m.Grant.create({userId:body.userId,scopeKey:body.scopeKey,active:body.active,capabilities:body.capabilities,version:1,grantedBy:actor.id},{transaction:t});}await audit(t,'grant',row.id,'capability_grant_recorded',actor,body.reason,{userId:body.userId,scopeKey:body.scopeKey,before,after:{active:row.active,version:row.version,capabilities:row.capabilities}});return {grantId:row.id,version:row.version};});
+  fields(body,['userId','scopeKey','capabilities','active','expectedVersion']);
+  if(!positive(body.userId)||typeof body.active!=='boolean'||!Array.isArray(body.capabilities)||new Set(body.capabilities).size!==body.capabilities.length||body.capabilities.some(c=>!access.capabilities.has(c)||c==='manageGrants')||!text(body.scopeKey,80))fail('GRANT_FIELDS',400);
+  return run(session,'manageGrants',null,body,'configure_grant',async(t,actor)=>{
+   const target=await User.findByPk(body.userId,opt(t));if(!target)fail('GRANT_TARGET',400);
+   const prior=await m.Grant.findOne({where:{userId:body.userId,scopeKey:body.scopeKey},...opt(t)});
+   if(body.active){
+    if(target.status!=='active'||!['hr','manager'].includes(target.role))fail('GRANT_TARGET',400);
+    const match=/^vacancy:([1-9]\d*)$/.exec(body.scopeKey);
+    if(body.scopeKey==='organization'){if(target.role!=='hr')fail('MANAGER_ORGANIZATION_SCOPE',400);}
+    else if(body.scopeKey==='create'){if(body.capabilities.some(c=>c!=='createVacancy'))fail('CREATE_ONLY_SCOPE',400);}
+    else if(!match||!positive(Number(match[1]))||!await m.Vacancy.findByPk(Number(match[1]),opt(t)))fail('GRANT_SCOPE',400);
+    if(target.role==='manager'&&body.capabilities.some(c=>['configurePipeline','approveOffer'].includes(c)))fail('HR_ADMIN_AUTHORITY_REQUIRED',400);
+   }else if(!prior)fail('GRANT_MISSING',404);
+   const before=prior?{active:prior.active,version:prior.version,capabilities:prior.capabilities}:null;let row;
+   if(prior){version(prior,body.expectedVersion);row=await prior.update({active:body.active,capabilities:body.capabilities,version:prior.version+1,grantedBy:actor.id},{transaction:t});}
+   else{if(body.expectedVersion!==null)fail('GRANT_EXPECTED_VERSION',400);row=await m.Grant.create({userId:body.userId,scopeKey:body.scopeKey,active:body.active,capabilities:body.capabilities,version:1,grantedBy:actor.id},{transaction:t});}
+   await audit(t,'grant',row.id,'capability_grant_recorded',actor,body.reason,{userId:body.userId,scopeKey:body.scopeKey,before,after:{active:row.active,version:row.version,capabilities:row.capabilities}});return {grantId:row.id,version:row.version};
+  });
  }
  return {createVacancy,configurePipeline,changeVacancyState,moveApplication,draftOffer,reviseOffer,approveOffer,readOffer,configureGrant};
 };
