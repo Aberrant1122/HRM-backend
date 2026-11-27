@@ -51,7 +51,7 @@ module.exports=({sequelize,models:m,User,privateStore,resolveIndeedSecret})=>{
    const vacancy=await m.Vacancy.findByPk(mapping.vacancyId,options(t));if(!vacancy)fail('MAPPED_VACANCY_MISSING');
    const raw=await privateStore.read(receipt.privatePayloadKey);if(!Buffer.isBuffer(raw)||digest(raw)!==receipt.payloadHash)fail('PRIVATE_PAYLOAD_INTEGRITY',503);
    const body=delivery.parse(raw),file=delivery.resume(body);
-   let reviewCode=vacancy.state==='closed'?'VACANCY_CLOSED_ON_DELIVERY':file?.reviewCode||null;
+   let reviewCode=vacancy.state!=='open'?'VACANCY_NOT_OPEN_ON_DELIVERY':file?.reviewCode||null;
    // No email-based identity merge: a matching email never silently combines two people.
    const candidate=await m.Candidate.create({fullName:body.applicant.fullName,email:body.applicant.email,phone:typeof body.applicant.phoneNumber==='string'?body.applicant.phoneNumber.slice(0,100):null},{transaction:t});
    const application=await m.Application.create({candidateId:candidate.id,vacancyId:vacancy.id,receiptId,stage:'received',version:1,reviewCode},{transaction:t});
@@ -61,17 +61,13 @@ module.exports=({sequelize,models:m,User,privateStore,resolveIndeedSecret})=>{
    return {applicationId:application.id,replayed:false,reviewRequired:!!reviewCode};
   });
  }
- async function createVacancy(session,{title,description,reason}){
-  if(typeof title!=='string'||!title.trim()||title.length>255||typeof description!=='string'||!description.trim()||description.length>50000||typeof reason!=='string'||!reason.trim()||reason.length>2000)fail('VACANCY_FIELDS',400);
-  return sequelize.transaction(async t=>{const actor=await authorize(session,'createVacancy',null,t);const row=await m.Vacancy.create({title:title.trim(),description,state:'draft',version:1,createdBy:actor.id},{transaction:t});await event(t,'vacancy',row.id,'vacancy_draft_created',actor.id,reason);return {vacancyId:row.id,version:1};});
- }
  async function readApplication(session,applicationId){
   if(!positive(applicationId))fail('APPLICATION_ID',400);
-  return sequelize.transaction(async t=>{const row=await m.Application.findByPk(applicationId,options(t));if(!row)fail('APPLICATION_MISSING',404);await authorize(session,'viewApplications',row.vacancyId,t);const candidate=await m.Candidate.findByPk(row.candidateId,{transaction:t});const documents=await m.Document.findAll({where:{applicationId:row.id},transaction:t});await event(t,'application',row.id,'application_read',session.id,'Authorized recruitment review');return {id:row.id,vacancyId:row.vacancyId,stage:row.stage,version:row.version,reviewCode:row.reviewCode,candidate:{id:candidate.id,fullName:candidate.fullName,email:candidate.email,phone:candidate.phone},documents:documents.map(d=>({id:d.id,originalName:d.originalName,format:d.format,byteLength:d.byteLength,state:d.state}))};});
+  return sequelize.transaction(async t=>{const peek=await m.Application.findByPk(applicationId,{transaction:t});if(!peek)fail('APPLICATION_MISSING',404);await authorize(session,'viewApplications',peek.vacancyId,t);await m.Vacancy.findByPk(peek.vacancyId,options(t));const row=await m.Application.findByPk(applicationId,options(t));const candidate=await m.Candidate.findByPk(row.candidateId,{transaction:t});const documents=await m.Document.findAll({where:{applicationId:row.id},transaction:t});await event(t,'application',row.id,'application_read',session.id,'Authorized recruitment review');return {id:row.id,vacancyId:row.vacancyId,stage:row.stage,version:row.version,reviewCode:row.reviewCode,candidate:{id:candidate.id,fullName:candidate.fullName,email:candidate.email,phone:candidate.phone},documents:documents.map(d=>({id:d.id,originalName:d.originalName,format:d.format,byteLength:d.byteLength,state:d.state}))};});
  }
  async function readCV(session,documentId){
   if(!positive(documentId))fail('DOCUMENT_ID',400);
-  return sequelize.transaction(async t=>{const doc=await m.Document.findByPk(documentId,options(t));if(!doc)fail('DOCUMENT_MISSING',404);const app=await m.Application.findByPk(doc.applicationId,{transaction:t});await authorize(session,'readCV',app.vacancyId,t);if(doc.state!=='clean')fail('DOCUMENT_QUARANTINED',423);const bytes=await privateStore.read(doc.privateKey);if(!Buffer.isBuffer(bytes)||digest(bytes)!==doc.sha256||bytes.length!==doc.byteLength)fail('DOCUMENT_INTEGRITY',503);await event(t,'document',doc.id,'document_read',session.id,'Authorized private CV review');return {bytes,format:doc.format,originalName:doc.originalName};});
+  return sequelize.transaction(async t=>{const peek=await m.Document.findByPk(documentId,{transaction:t});if(!peek)fail('DOCUMENT_MISSING',404);const app=await m.Application.findByPk(peek.applicationId,{transaction:t});await authorize(session,'readCV',app.vacancyId,t);await m.Vacancy.findByPk(app.vacancyId,options(t));const doc=await m.Document.findByPk(documentId,options(t));if(doc.state!=='clean')fail('DOCUMENT_QUARANTINED',423);const bytes=await privateStore.read(doc.privateKey);if(!Buffer.isBuffer(bytes)||digest(bytes)!==doc.sha256||bytes.length!==doc.byteLength)fail('DOCUMENT_INTEGRITY',503);await event(t,'document',doc.id,'document_read',session.id,'Authorized private CV review');return {bytes,format:doc.format,originalName:doc.originalName};});
  }
- return {acceptIndeed,materialize,createVacancy,readApplication,readCV,authorize};
+ return {...require('./commands')({sequelize,models:m,User,authorize}),acceptIndeed,materialize,readApplication,readCV,authorize};
 };

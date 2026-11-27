@@ -12,9 +12,19 @@ This candidate is local and additive. No production schema, service variables, g
 - Local encrypted storage uses AES256GCM, content-addressed opaque keys, exclusive immutable writes and file synchronization. Keys are injected, never embedded in source. Failed transactions may leave encrypted unreferenced objects: retain them for reconciliation; do not run automatic deletion. Hosted storage/key custody, malware scanning and reconciliation are not implemented here.
 - Admin retains organizational control. HR access requires explicit organization or vacancy capabilities. Hiring managers require explicit assigned-vacancy capabilities; organization grants do not give managers broad candidate access. A separate create-only grant permits draft creation and grants no candidate access automatically. The latest human answer limits offer approval to HR/admin, so manager offer approval is denied even if a malformed grant asks for it. No real grants have been made.
 
+## Reviewed internal commands added after human clarification
+
+The human selected HR/admin-configured stages per vacancy and allowed an HR/admin offer author to approve their own offer. A second additive migration adds a per-vacancy pipeline, replay-safe command records, offers and immutable offer revisions. Total new recruitment tables:13. No real grants or production migrations were executed.
+
+Admin-only grant commands retain reason, actor, expected grant version and audit. HR organization/vacancy grants and manager vacancy/create-only grants are explicit. Managers cannot receive organization scope, pipeline configuration or offer approval through this command. Creating a vacancy does not automatically grant access to candidates.
+
+Vacancy creation, internal state changes, pipeline configuration, application stage changes, grants and offer commands require an immutable command UUID. Replays recheck current authority and return the original outcome; conflicting key reuse or stale row versions fail. Pipeline changes cannot remove a stage referenced by retained applications. Moves use explicitly configured stage keys and record a reason; a stage label never creates an employee, rejects someone automatically or changes pay.
+
+Offers require explicit decimal amount, currency, pay period and terms. Each revision is immutable. HR/admin approval targets the exact current revision; the author may approve when otherwise authorized. A new revision returns the current offer to draft and preserves earlier approval history. Approval is an internal record only: no offer is sent, no candidate acceptance is inferred, and no employment or payroll record is created. Offer terms have a separate viewOffers capability.
+
 ## Deliberately not implemented in this slice
 
-Pipeline stage mutation, interview scheduling/feedback, offers, letter templates and hiring conversion remain later layers. The existing direct employee onboarding and owned DOC043 letter implementation are untouched. Pipeline stages and offer-author separation have not been confirmed; no default rejection or employment decision is inferred. No public careers/feed, HTTP receiver, real provider polling, email scraping, manual-import UI or automatic recruitment scoring has been introduced.
+Interview scheduling/feedback, actual offer delivery/acceptance, letter templates and hiring conversion remain later layers. The existing direct employee onboarding and owned DOC043 letter implementation are untouched. Pipeline configuration and approval authority now follow the human choices above; no default rejection or employment decision is inferred. No public careers/feed, HTTP receiver, real provider polling, email scraping, manual-import UI or automatic recruitment scoring has been introduced.
 
 ## Indeed eligibility and integration preparation
 
@@ -28,4 +38,4 @@ Before real intake: confirm Indeed partnership/market eligibility and employer a
 
 ## Evidence
 
-`tests/recruitment-foundations.test.js` covers exact-byte authentication, five file formats, scoped roles and authenticated encrypted storage/integrity. `tests/recruitment-intake.mysql9.cjs` runs only on loopback13510 in a new named synthetic schema, refuses existing schemas, creates minimal synthetic users and executes the additive migration. Its acceptance covers concurrent retries, conflicting deliveries, mapping recovery, identity separation, CV quarantine/access, revoked grants/stale sessions, transaction rollback/retry and immutable SQL audit triggers. It starts no application, cron, email or real provider integration.
+`tests/recruitment-foundations.test.js` covers exact-byte authentication, five file formats, scoped roles and authenticated encrypted storage/integrity. `tests/recruitment-intake.mysql9.cjs` runs only on loopback13510 in a new named synthetic schema, refuses existing schemas, creates minimal synthetic users and executes both additive migrations. Its acceptance covers concurrent retries, conflicting deliveries, mapping recovery, identity separation, CV quarantine/access, revoked grants/stale sessions, transaction rollback/retry immutable SQL audit triggers, per-vacancy pipeline configuration, concurrent stale moves, reviewed grants, replay-safe commands and immutable offer revisions with permitted author approval. It starts no application, cron, email or real provider integration.

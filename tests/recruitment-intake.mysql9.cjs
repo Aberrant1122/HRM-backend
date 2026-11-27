@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=requ
 const {Sequelize,DataTypes:D}=require('sequelize');
 let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>main(input.trim()).catch(e=>{console.error(JSON.stringify({ok:false,code:e.code||e.name,message:e.name==='AssertionError'?e.message:'SQL/test details suppressed'}));process.exitCode=1;}));
 async function main(password){
- const schema='hrm_recruitment_synthetic_20261127_v3',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
+ const schema='hrm_recruitment_synthetic_20261127_v4',server=new Sequelize('mysql', 'root',password,{host:'127.0.0.1',port:13510,dialect:'mysql',logging:false});
  let db;
  try{
   const [[target]]=await server.query('SELECT @@port port,@@version version');assert.equal(target.port,13510);assert.match(target.version,/^9\./);
@@ -14,14 +14,15 @@ async function main(password){
   const User=db.define('SyntheticRecruitmentUser',{id:{type:D.INTEGER,primaryKey:true},role:D.STRING,status:D.STRING,sessionVersion:D.INTEGER},{tableName:'users',timestamps:false});
   await User.bulkCreate(['admin','hr','manager','employee','client','manager'].map((role,i)=>({id:i+1,role,status:'active',sessionVersion:0})));
   await require('../migrations/20261127010000-recruitment-intake-foundations').up(q,D);
+  await require('../migrations/20261127020000-recruitment-reviewed-commands').up(q,D);
   const m=require('../services/recruitment/models')(db,D),secret='synthetic-indeed-secret',root=await fs.mkdtemp(path.join(os.tmpdir(),'hrm-recruitment-sql-synthetic-'));
   const encrypted=require('../services/recruitment/encryptedLocalStore')({root,key:crypto.randomBytes(32)});let privateReads=0;
   const store={putImmutable:encrypted.putImmutable,read:async key=>{privateReads++;return encrypted.read(key);}};
   const svc=require('../services/recruitment/intake')({sequelize:db,models:m,User,privateStore:store,resolveIndeedSecret:async id=>id===1?secret:null});
   const session=id=>({id,role:['admin','hr','manager','employee','client','manager'][id-1],sessionVersion:0});
-  const a=await svc.createVacancy(session(1),{title:'Synthetic A',description:'Synthetic only',reason:'Local fixture'}),b=await svc.createVacancy(session(1),{title:'Synthetic B',description:'Synthetic only',reason:'Local fixture'});
-  await assert.rejects(svc.createVacancy(session(3),{title:'Denied',description:'Fixture',reason:'Local fixture'}),e=>e.code==='RECRUITMENT_ACCESS');
-  await m.Grant.create({userId:3,scopeKey:'create',capabilities:['createVacancy'],active:true,version:1,grantedBy:1});await svc.createVacancy(session(3),{title:'Manager draft',description:'Fixture',reason:'Local fixture'});
+  const a=await svc.createVacancy(session(1),{title:'Synthetic A',description:'Synthetic only',reason:'Local fixture',commandKey:crypto.randomUUID()}),b=await svc.createVacancy(session(1),{title:'Synthetic B',description:'Synthetic only',reason:'Local fixture',commandKey:crypto.randomUUID()});
+  await assert.rejects(svc.createVacancy(session(3),{title:'Denied',description:'Fixture',reason:'Local fixture',commandKey:crypto.randomUUID()}),e=>e.code==='RECRUITMENT_ACCESS');
+  await m.Grant.create({userId:3,scopeKey:'create',capabilities:['createVacancy'],active:true,version:1,grantedBy:1});await svc.createVacancy(session(3),{title:'Manager draft',description:'Fixture',reason:'Local fixture',commandKey:crypto.randomUUID()});
   const managerGrant=await m.Grant.create({userId:3,scopeKey:'vacancy:'+a.vacancyId,capabilities:['viewApplications','readCV','moveApplication'],active:true,version:1,grantedBy:1});
   await m.Connection.create({id:1,provider:'indeed',name:'Synthetic only',active:true});
   await m.Mapping.bulkCreate([{connectionId:1,externalJobId:'job-A',vacancyId:a.vacancyId,active:true},{connectionId:1,externalJobId:'job-B',vacancyId:b.vacancyId,active:true}]);
@@ -39,12 +40,39 @@ async function main(password){
   const doc=await m.Document.findOne({where:{applicationId:first.applicationId}}),beforeReads=privateReads;await assert.rejects(svc.readCV(session(3),doc.id),e=>e.code==='DOCUMENT_QUARANTINED');assert.equal(privateReads,beforeReads);
   // Synthetic scanner outcome fixture only: runtime includes no unreviewed scan-bypass command.
   await doc.update({state:'clean'});assert.equal((await svc.readCV(session(3),doc.id)).bytes.toString(),'%PDF-1.7 synthetic');
+  const command=extra=>({commandKey:crypto.randomUUID(),reason:'Synthetic reviewed command',...extra});
+  const caps=['viewApplications','readCV','moveApplication','draftOffer','viewOffers'];
+  await svc.configureGrant(session(1),command({userId:2,scopeKey:'organization',capabilities:['configurePipeline','draftOffer','viewOffers','approveOffer'],active:true,expectedVersion:null}));
+  await svc.configureGrant(session(1),command({userId:3,scopeKey:'vacancy:'+a.vacancyId,capabilities:caps,active:true,expectedVersion:1}));
+  await assert.rejects(svc.configureGrant(session(1),command({userId:3,scopeKey:'organization',capabilities:['viewApplications'],active:true,expectedVersion:null})),e=>e.code==='MANAGER_ORGANIZATION_SCOPE');
+  await assert.rejects(svc.configureGrant(session(1),command({userId:3,scopeKey:'vacancy:'+a.vacancyId,capabilities:['approveOffer'],active:true,expectedVersion:2})),e=>e.code==='HR_ADMIN_AUTHORITY_REQUIRED');
+  const pipeline=command({expectedVersion:1,stages:[{key:'received',label:'Received'},{key:'screen',label:'HR screening'},{key:'interview',label:'Interview'},{key:'offer',label:'Offer review'}]});
+  assert.equal((await svc.configurePipeline(session(2),a.vacancyId,pipeline)).version,2);assert.equal((await svc.configurePipeline(session(2),a.vacancyId,pipeline)).replayed,true);
+  await assert.rejects(svc.configurePipeline(session(2),a.vacancyId,{...pipeline,reason:'Different command payload'}),e=>e.code==='COMMAND_KEY_CONFLICT');
+  await assert.rejects(svc.configurePipeline(session(3),a.vacancyId,command({expectedVersion:2,stages:pipeline.stages})),e=>e.code==='RECRUITMENT_ACCESS');
+  const moves=[command({expectedVersion:1,stage:'screen'}),command({expectedVersion:1,stage:'screen'})],moveResults=await Promise.allSettled(moves.map(x=>svc.moveApplication(session(3),first.applicationId,x)));
+  assert.equal(moveResults.filter(r=>r.status==='fulfilled').length,1);assert.equal(moveResults.find(r=>r.status==='rejected').reason.code,'STALE_RECRUITMENT_VERSION');
+  const successfulMove=moves[moveResults.findIndex(r=>r.status==='fulfilled')];assert.equal((await svc.moveApplication(session(3),first.applicationId,successfulMove)).replayed,true);
+  await assert.rejects(svc.configurePipeline(session(2),a.vacancyId,command({expectedVersion:2,stages:[{key:'received',label:'Received'},{key:'offer',label:'Offer'}]})),e=>e.code==='PIPELINE_STAGE_IN_USE');
+  const offerTerms={expectedApplicationVersion:2,amount:'1000.00',currency:'PKR',payPeriod:'month',terms:'Synthetic offer terms; no actual send'};
+  const managerOffer=await svc.draftOffer(session(3),first.applicationId,command(offerTerms));
+  await assert.rejects(svc.approveOffer(session(3),managerOffer.offerId,command({expectedVersion:1,expectedRevision:1})),e=>e.code==='RECRUITMENT_ACCESS');
+  assert.equal((await svc.approveOffer(session(2),managerOffer.offerId,command({expectedVersion:1,expectedRevision:1}))).state,'approved');
+  const authorOffer=await svc.draftOffer(session(2),first.applicationId,command(offerTerms));
+  assert.equal((await svc.approveOffer(session(2),authorOffer.offerId,command({expectedVersion:1,expectedRevision:1}))).state,'approved','HR offer author may approve their own offer');
+  assert.equal((await svc.reviseOffer(session(2),authorOffer.offerId,command({expectedVersion:2,amount:'1200.00',currency:'PKR',payPeriod:'month',terms:'Synthetic revised terms'}))).state,'draft');
+  await assert.rejects(svc.approveOffer(session(2),authorOffer.offerId,command({expectedVersion:3,expectedRevision:1})),e=>e.code==='OFFER_REVISION_CONFLICT');
+  const history=await svc.readOffer(session(2),authorOffer.offerId);assert.equal(history.revisions.length,2);assert.equal(history.revisions[0].amount,'1000.00');assert.equal(history.revisions[1].amount,'1200.00');
+  await assert.rejects(m.OfferRevision.update({amount:'1.00'},{where:{offerId:authorOffer.offerId,revision:1}}),/immutable/);
+  await assert.rejects(m.Command.update({payloadHash:'tampered'},{where:{id:1}}),/immutable/);
+  await svc.configureGrant(session(1),command({userId:3,scopeKey:'vacancy:'+a.vacancyId,capabilities:caps,active:false,expectedVersion:2}));
+  await assert.rejects(svc.moveApplication(session(3),first.applicationId,successfulMove),e=>e.code==='RECRUITMENT_ACCESS');
   await managerGrant.update({active:false});await assert.rejects(svc.readCV(session(3),doc.id),e=>e.code==='RECRUITMENT_ACCESS');await managerGrant.update({active:true});await User.update({sessionVersion:1},{where:{id:3}});await assert.rejects(svc.readApplication(session(3),first.applicationId),e=>e.code==='RECRUITMENT_ACCESS');
   const rollbackReceipt=await svc.acceptIndeed(signed(payload('apply-rollback'))),candidateCount=await m.Candidate.count(),appCount=await m.Application.count(),originalCreate=m.Event.create.bind(m.Event);
   m.Event.create=async(values,opts)=>{if(values.action==='application_received')throw Error('Synthetic transaction interruption');return originalCreate(values,opts);};
   await assert.rejects(svc.materialize(rollbackReceipt.receiptId),/Synthetic transaction interruption/);assert.equal(await m.Candidate.count(),candidateCount);assert.equal(await m.Application.count(),appCount);m.Event.create=originalCreate;await svc.materialize(rollbackReceipt.receiptId);
   await assert.rejects(m.Event.update({reason:'overwrite'},{where:{id:1}}),/immutable/);await assert.rejects(m.Event.destroy({where:{id:1}}),/immutable/);
   assert.equal(await m.Receipt.count(),3);assert.equal(await m.Application.count(),3);assert.equal(await m.Candidate.count(),3);
-  console.log(JSON.stringify({ok:true,schema,localMysql:target.version,migrationTables:10,concurrentRetrySingleReceipt:true,conflictingBytesRetained:true,mappingRecovery:true,noEmailAutoMerge:true,quarantineAndScopedCVAccess:true,revocationAndStaleSessionDenied:true,transactionRollbackAndRetry:true,immutableAudit:true,productionCalls:0,realCandidateRecords:0}));
+  console.log(JSON.stringify({ok:true,schema,localMysql:target.version,migrationTables:13,perVacancyPipelineAndStaleMoves:true,HRAdminOnlyOfferApproval:true,AuthorApprovalAllowed:true,ImmutableOfferRevisions:true,CommandRetryAndRevocation:true,concurrentRetrySingleReceipt:true,conflictingBytesRetained:true,mappingRecovery:true,noEmailAutoMerge:true,quarantineAndScopedCVAccess:true,revocationAndStaleSessionDenied:true,transactionRollbackAndRetry:true,immutableAudit:true,productionCalls:0,realCandidateRecords:0}));
  }finally{await db?.close();await server.close();}
 }
