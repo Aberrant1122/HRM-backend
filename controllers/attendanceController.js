@@ -662,6 +662,11 @@ const getDailyWorkRecords = async (req, res) => {
 
     if (date) whereClause.date = date;
     if (employeeId) whereClause.userId = parseInt(employeeId, 10);
+    if (taskStatus && taskStatus !== "all") {
+      if (!["planning","in-progress","testing","blocked","completed"].includes(taskStatus))
+        return res.status(400).json({message:"Invalid task status"});
+      whereClause.taskStatus = taskStatus;
+    }
 
     // Build query options based on role
     const queryOptions = {
@@ -736,11 +741,6 @@ const getDailyWorkRecords = async (req, res) => {
       totalHours: record.attendance?.totalHours || 0,
       formattedHours: record.attendance?.totalHours ? formatHours(record.attendance.totalHours) : "0h 0m",
     }));
-
-    if (taskStatus) {
-      // Filtering after pagination might reduce the count per page, but is safer for ENUM filters on associations
-      // Ideally this should be in where clause if taskStatus is on DailyWorkRecord directly
-    }
 
     const { getSignedUrlForObject, extractS3Key } = require('../utils/s3Helper');
     const signUrlIfS3 = async (value) => {

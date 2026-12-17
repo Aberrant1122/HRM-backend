@@ -100,6 +100,7 @@ const runtimeSafety = require('./config/runtimeSafety');
 
       // Initialize cron jobs after server starts
       if (runtimeSafety.backgroundJobsEnabled) CronJobs.init(io);
+      routes.startPeopleSync();
     });
   } catch (error) {
     logger.error("❌ Database connection failed:", error);

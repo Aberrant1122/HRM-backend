@@ -105,7 +105,7 @@ async function createInvitedAccount(fields, transaction) {
         ? new Date(fields.probationEndDate)
         : null,
       employmentStatus: fields.employmentStatus || "permanent",
-      salary: fields.salary || 0,
+      salary: fields.salary === "" ? null : fields.salary ?? null,
       position: fields.position || fields.designation || "Developer",
       team: fields.team || null,
       reportingManager: fields.reportingManager || null,
@@ -123,7 +123,7 @@ async function sendInvitation(req, fields, resetToken) {
   const fullName = String(fields.fullName).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const baseUrl = getAppUrl(req);
   const resetUrl = `${baseUrl}/set-password?token=${resetToken}`;
-  await transporter.sendMail({
+  const receipt = await transporter.sendMail({
     to: email,
     subject: "Welcome to our HRM System - Account Invitation",
     html: `
@@ -151,6 +151,39 @@ async function sendInvitation(req, fields, resetToken) {
       </div>
     `,
   });
+  if (receipt?.rejected?.length || (Array.isArray(receipt?.accepted) && !receipt.accepted.length)) {
+    throw new Error("Invitation was rejected");
+  }
+}
+
+async function inviteReceipt(req, fields, userId, token, res, created) {
+  let delivery = "accepted";
+  try { await sendInvitation(req, fields, token); }
+  catch { delivery = "failed"; }
+  return res.status(created ? 201 : 200).json({
+    userId, delivery, message: delivery === "accepted"
+      ? "Invitation accepted by the mail service" : "Account saved. Invitation email failed."
+  });
+}
+
+// A retry is bound to a recent unactivated invitation. Never re-enable a former employee.
+async function resendInvitation(req, res) {
+  const id = Number(req.params.id);
+  if (req.user.role !== "admin" || !Number.isSafeInteger(id) || id < 1)
+    return res.status(403).json({message:"Administrator and employee ID required"});
+  try {
+    const pending = await User.sequelize.transaction(async transaction => {
+      const user = await User.scope("withSensitiveData").findByPk(id, { transaction, lock:transaction.LOCK.UPDATE });
+      if (!user || user.status !== "inactive" || user.lastLogin || user.passwordChangedAt ||
+          !user.resetToken || !user.resetTokenExpiry || +new Date(user.resetTokenExpiry) <= Date.now() ||
+          !(+new Date(user.createdAt) > Date.now()-86400000) || user.role !== "employee") return null;
+      const token = crypto.randomBytes(32).toString("hex");
+      await user.update({resetToken:token,resetTokenExpiry:new Date(Date.now()+86400000)}, {transaction});
+      return {fullName:user.fullName,email:user.email,role:user.role,token};
+    });
+    if (!pending) return res.status(409).json({message:"Review account status before issuing a new invitation."});
+    return inviteReceipt(req, pending, id, pending.token, res, false);
+  } catch { return res.status(503).json({message:"Invitation status unavailable"}); }
 }
 
 // Controller for inviting a new employee (Admin only)
@@ -170,6 +203,9 @@ const inviteEmployee = async (req, res) => {
 
   const { fullName, email, role, password, cnic, contactNumber } = req.body;
 
+  const salary = req.body.salary;
+  if (salary != null && salary !== "" && !/^\d{1,10}(?:\.\d{1,2})?$/.test(String(salary)))
+    return res.status(400).json({message:"Enter a non-negative amount with up to two decimal places."});
   // Start a transaction
   const transaction = await User.sequelize.transaction();
 
@@ -191,19 +227,7 @@ const inviteEmployee = async (req, res) => {
     // If we got here, commit the transaction
     await transaction.commit();
 
-    // Send invitation email (outside of transaction)
-    try {
-      await sendInvitation(req, req.body, resetToken);
-    } catch (emailError) {
-      console.error("Failed to send email:", emailError);
-      // Don't fail the request if email fails
-    }
-
-    return res.status(201).json({
-      message: "Invitation sent successfully",
-      userId: newUser.id,
-      resetToken, // Only for testing, remove in production
-    });
+    return inviteReceipt(req, req.body, newUser.id, resetToken, res, true);
   } catch (error) {
     // Rollback the transaction in case of error
     if (transaction && transaction.finished !== "commit") {
@@ -574,6 +598,7 @@ module.exports = {
   createInvitedAccount,
   sendInvitation,
   inviteEmployee,
+  resendInvitation,
   login,
   setPassword,
   requestPasswordReset,

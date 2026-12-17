@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   inviteEmployee,
+  resendInvitation,
   login,
   register,
   setPassword,
@@ -38,6 +39,7 @@ router.get("/check-project-manager", checkIsProjectManager);
 
 // Admin routes
 router.use(isAdmin);
+router.post("/invite-employee/:id/resend", resendInvitation);
 router.post("/invite-employee", validateInviteEmployee, inviteEmployee);
 
 const imports = require("../controllers/employeeImportController");

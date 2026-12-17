@@ -1,4 +1,7 @@
-const { _calculateCore } = require("../utils/payrollService");
+// Exercise the real arithmetic without initializing the application database.
+const { _calculateCore } = require('./helpers/controller').load('utils/payrollService.js', {
+  '../models': {}, sequelize:require('sequelize'), 'decimal.js':require('decimal.js'), crypto:require('node:crypto')
+});
 const { Decimal } = require("decimal.js");
 
 /**

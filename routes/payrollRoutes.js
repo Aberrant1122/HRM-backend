@@ -61,4 +61,6 @@ router.get('/advances/options',authenticate,isPayrollAdmin,(req,res,next)=>{res.
 router.route('/advances/:employeeId').all(authenticate, isPayrollAdmin, (req,res,next) => { res.setHeader('Cache-Control','private, no-store'); next(); }).get(advanceLedger.read).post(advanceLedger.write);
 const components = require('../controllers/payrollComponents');
 router.route('/components/:id').all(authenticate,isPayrollAdmin,(req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();}).get(components).post(components);
+
+router.get('/period/:id/coverage',authenticate,isPayrollAdmin,require('../controllers/payrollCoverage')(require('../models')));
 module.exports = router;

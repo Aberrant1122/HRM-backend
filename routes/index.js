@@ -21,6 +21,9 @@ router.use("/auth", authRoutes);
 
 // Protected routes (require valid JWT)
 router.use(authenticate);
+const people = require('../services/peopleBridge').bridge(require('../models'));
+router.get('/people/my-day', people.mine);
+router.startPeopleSync=people.start;
 router.use(require('../middleware/hrDomainScope'));
 router.use('/employee-documents', require('./employeeDocumentRoutes'));
 router.use('/employment-records', require('./employmentRecordRoutes'));

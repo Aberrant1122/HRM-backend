@@ -22,7 +22,7 @@ test('staging rejects external SMTP/provider modes and provider credentials', ()
 });
 
 test('existing non-staging defaults remain; explicit job/schema flags are strictly parsed', () => {
-  const config=load('config/runtimeSafety.js',{});
+  const config=load('config/runtimeSafety.js',{'./productionMailOptions':()=>require('../config/productionMailOptions')({})});
   assert.equal(config.backgroundJobsEnabled,true);assert.equal(config.startupSchemaRepairEnabled,true);
   assert.equal(config.mailOptions().service,'gmail');
   assert.throws(()=>load('config/runtimeSafety.js',{}, {BACKGROUND_JOBS_ENABLED:'yes'}));

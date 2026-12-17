@@ -29,7 +29,7 @@ test('normal frontend invitation action reaches protected backend; public regist
     '../config/jwtSecret':secret,'../middleware/authMiddleware':middleware,
     '../config/runtimeSafety':require('../config/runtimeSafety'),
   });
-  const router=load('routes/authRoutes.js',{express,'../controllers/authController':controller});
+  const router=load('routes/authRoutes.js',{express,'../controllers/employeeImportController':{history:()=>{},submit:()=>{}},'../controllers/authController':controller});
   const app=express();app.use(express.json());app.use('/api/auth',router);
   const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
   try {
