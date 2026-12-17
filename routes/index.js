@@ -23,6 +23,7 @@ router.use("/auth", authRoutes);
 router.use(authenticate);
 const people = require('../services/peopleBridge').bridge(require('../models'));
 router.get('/people/my-day', people.mine);
+router.post('/people/link',people.pair);
 router.startPeopleSync=people.start;
 router.use(require('../middleware/hrDomainScope'));
 router.use('/employee-documents', require('./employeeDocumentRoutes'));
