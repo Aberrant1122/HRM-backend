@@ -7,7 +7,7 @@ test('caller-selected registration roles require authentication and admin before
   const routes=[];const authenticated=()=>{},admin=()=>{},validate=()=>{},create=()=>{};
   load('routes/authRoutes.js',{
     express:{Router:()=>({post:(url,...handlers)=>routes.push({url,handlers}),get:()=>{},use:()=>{}})},
-    '../controllers/authController':{isAuthenticated:authenticated,isAdmin:admin,validateRegister:validate,register:create},
+    '../controllers/employeeImportController':{history:()=>{},submit:()=>{}},'../controllers/authController':{isAuthenticated:authenticated,isAdmin:admin,validateRegister:validate,register:create},
   });
   const route=routes.find(r=>r.url==='/register');
   assert.deepEqual(route.handlers,[authenticated,admin,validate,create]);
@@ -93,16 +93,21 @@ test('finalized payroll deletion denied under the same period lock as transition
 
 test('payroll transition does not send a success response before commit succeeds', async()=>{
   const tx={LOCK:{UPDATE:'UPDATE'}};
+  let attempted=false;
   const controller=load('controllers/payrollController.js',{
+    '../utils/reviewedPayrollGuard':{actor:async()=>{},periodTransition:async()=>{}},
     '../models':{
       PayrollPeriod:{findByPk:async()=>({status:'reviewed',audit_log:[{action:'Existing'}],save:async()=>{}})},
       EmployeePayroll:{update:async()=>{}},PayrollAdjustment:{},
-      sequelize:{transaction:async fn=>{await fn(tx);throw Error('Synthetic commit failure');}},
+      sequelize:{transaction:async fn=>{const result=await fn(tx);attempted=result.status===200;throw Error('Synthetic commit failure');}},
     },sequelize:{Op:{}},'../utils/payrollService':{},
   });
   const res=response();
-  await assert.rejects(()=>controller.approvePayrollPeriod({params:{id:1},user:{id:1}},res),/commit failure/);
-  assert.equal(res.body,undefined);
+  const replies=[];
+  res.json=body=>{replies.push([res.code,body.success]);return res};
+  await controller.approvePayrollPeriod({params:{id:1},user:{id:1}},res);
+  assert.equal(attempted,true);
+  assert.deepEqual(replies,[[503,false]]);
 });
 
 test('competing approvals recheck remaining quota after acquiring employee lock', async () => {

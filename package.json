@@ -12,7 +12,7 @@
     "migrate:undo": "npx sequelize-cli db:migrate:undo:all --config=./config/config.js",
     "seed": "npx sequelize-cli db:seed:all --config=./config/config.js",
     "seed:undo": "npx sequelize-cli db:seed:undo:all --config=./config/config.js",
-    "test": "node --test tests/employee-access.test.js tests/integrity.test.js tests/runtime-safety.test.js tests/legacy-uploads.test.js tests/realtime-access.test.js tests/database-config.test.js tests/log-confidentiality.test.js tests/attendance-access.test.js tests/employee-account-summary.test.js tests/account-activity.test.js tests/cors-policy.test.js && node tests/payroll.test.js",
+    "test": "node --test tests/people-flow.test.js tests/people-bridge.test.js tests/frontend-invite.test.js tests/employee-access.test.js tests/integrity.test.js tests/runtime-safety.test.js tests/legacy-uploads.test.js tests/realtime-access.test.js tests/database-config.test.js tests/log-confidentiality.test.js tests/attendance-access.test.js tests/employee-account-summary.test.js tests/account-activity.test.js tests/cors-policy.test.js && node tests/payroll.test.js",
     "test:access": "node --test tests/employee-access.test.js",
     "test:integrity": "node --test tests/employee-access.test.js tests/integrity.test.js tests/runtime-safety.test.js tests/legacy-uploads.test.js tests/realtime-access.test.js tests/database-config.test.js tests/log-confidentiality.test.js tests/attendance-access.test.js tests/employee-account-summary.test.js tests/account-activity.test.js tests/cors-policy.test.js",
     "test:frontend-contract": "node --test tests/frontend-invite.test.js",
@@ -39,7 +39,6 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.918.0",
     "@aws-sdk/s3-request-presigner": "^3.918.0",
-    "audit": "^0.0.6",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.1",
     "cors": "^2.8.6",
@@ -48,7 +47,6 @@
     "express": "^4.21.2",
     "express-async-errors": "^3.1.1",
     "express-validator": "^7.2.1",
-    "fix": "^0.0.6",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "memory-cache": "^0.2.0",
@@ -56,9 +54,8 @@
     "multer-s3": "^3.0.1",
     "mysql2": "^3.12.0",
     "node-cron": "^4.2.1",
-    "nodemailer": "^7.0.3",
+    "nodemailer": "10.6.7",
     "nodemon": "^3.1.10",
-    "npm": "^11.6.2",
     "pm2": "^6.0.14",
     "sequelize": "^6.37.5",
     "sequelize-cli": "^6.6.2",
@@ -70,5 +67,9 @@
   },
   "engines": {
     "node": ">=18 <21"
+  },
+  "overrides": {
+    "basic-ftp": "6.2.6",
+    "js-yaml@4": "^4.3.2"
   }
 }
