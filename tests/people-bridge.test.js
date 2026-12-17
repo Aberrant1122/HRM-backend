@@ -24,3 +24,9 @@ test('coverage compares distinct recorded periods without exposing or modifying 
  await fn({user:{role:'employee'},params:{id:1}},res);assert.equal(output,403)
  await fn({user:{role:'admin'},params:{id:1}},res);assert.deepEqual(output,{recorded:2,included:2,missing:[3],unmatched:[4],duplicates:0})
 })
+test('empty connector publishes a valid heartbeat and a manager must also be linked',async()=>{
+ assert.deepEqual(await snapshot({},[]),{people:[],tasks:[]})
+ const d=await snapshot({...models,OrganizationAssignment:read([{employeeId:11,managerId:12}])},[11])
+ assert.equal(d.people[0].manager,undefined)
+ assert.equal(d.people[0].start,'2025-01-01')
+})

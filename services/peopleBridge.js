@@ -4,7 +4,7 @@ const {Op}=require('sequelize')
 const endpoint='https://fhoxaogfjszftoqtnbav.supabase.co/rest/v1/rpc/anka_people_exchange'
 const day=at=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Karachi'}).format(at)
 async function snapshot(m, ids, now=new Date()) {
- if(!ids.length)return {people:[]}
+ if(!ids.length)return {people:[],tasks:[]}
  const today=day(now)
  return m.sequelize.transaction({isolationLevel:'REPEATABLE READ'},async transaction=>{
   const read=(model,attributes,where={})=>model.findAll({attributes,where,raw:true,transaction})
@@ -13,7 +13,16 @@ async function snapshot(m, ids, now=new Date()) {
   const employees={employeeId:{[Op.in]:ids}}
   for(const p of await read(m.EmploymentPeriod,['employeeId','startDate','endDate'],{...employees,voided:false})){
     const row=byId.get(p.employeeId)
-    if(row&&row.employment!=='active')row.employment=p.startDate<=today&&(!p.endDate||p.endDate>=today)?'active':'outside'
+    if(!row||row.employment==='active')continue
+    if(p.startDate<=today&&(!p.endDate||p.endDate>=today)){
+      row.employment='active'
+      row.start=p.startDate
+      row.end=p.endDate
+    }else row.employment='outside'
+  }
+  for(const a of await read(m.OrganizationAssignment,['employeeId','managerId'],employees)){
+    const row=byId.get(a.employeeId)
+    if(row&&byId.has(a.managerId))row.manager=String(a.managerId)
   }
   for(const a of await read(m.LeaveRequest,['userId','startDate','endDate','leaveMode'],{userId:{[Op.in]:ids},status:'approved',endDate:{[Op.gte]:today},startDate:{[Op.lte]:day(new Date(+now+30*86400000))}})){
     byId.get(a.userId)?.away.push([a.startDate<today?today:a.startDate,a.endDate,a.leaveMode==='half-day'?'partial':'full'])
