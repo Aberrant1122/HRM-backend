@@ -37,6 +37,11 @@ const io = socketIo(server, {
   }
 });
 
+// Only this endpoint accepts Anka OS. Existing HRM routes retain their own CORS policy.
+app.use('/api/company-desk', cors({origin:'https://anka-os.vercel.app',methods:['POST'],allowedHeaders:['Content-Type']}))
+app.post('/api/company-desk',helmet(),express.json({limit:'40kb'}),
+  require('./services/companyDesk')(db,require('./controllers/leaveWorkflow')(db)))
+
 // Middleware
 app.use(cors(require('./config/corsPolicy')(process.env, () => logger.warn('Blocked by CORS'))));
 
