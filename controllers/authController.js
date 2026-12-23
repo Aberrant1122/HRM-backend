@@ -203,6 +203,13 @@ const inviteEmployee = async (req, res) => {
 
   const { fullName, email, role, password, cnic, contactNumber } = req.body;
 
+  const salesHire = req.body.salesAccess === true;
+  if (salesHire && (role !== 'employee' || !require('../services/peopleAccess').sales(req.body.department))) {
+    return res.status(400).json({message:"Sales access requires an employee in Sales or Business Development."});
+  }
+  if (salesHire && !await require('../services/peopleAccess').ready()) {
+    return res.status(503).json({message:"Anka Sales setup is not available. No employee was created."});
+  }
   const salary = req.body.salary;
   if (salary != null && salary !== "" && !/^\d{1,10}(?:\.\d{1,2})?$/.test(String(salary)))
     return res.status(400).json({message:"Enter a non-negative amount with up to two decimal places."});
@@ -227,6 +234,10 @@ const inviteEmployee = async (req, res) => {
     // If we got here, commit the transaction
     await transaction.commit();
 
+    if (salesHire) {
+      const delivery = await require('../services/peopleAccess').onboard(newUser.id,email,resetToken,req.user.id);
+      return res.status(201).json({userId:newUser.id,delivery,message:"HRM account saved. Check Sales activation status."});
+    }
     return inviteReceipt(req, req.body, newUser.id, resetToken, res, true);
   } catch (error) {
     // Rollback the transaction in case of error

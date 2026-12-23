@@ -20,8 +20,12 @@ const router = express.Router();
 router.use("/auth", authRoutes);
 
 // Protected routes (require valid JWT)
-router.use(authenticate);
 const people = require('../services/peopleBridge').bridge(require('../models'));
+const staffAccess = require('../services/peopleAccess').routes(require('../models'),people.sync);
+router.post('/people/session',staffAccess.session);
+router.use(authenticate);
+router.get('/people/access/:id',staffAccess.access);
+router.post('/people/access/:id',staffAccess.access);
 router.get('/people/my-day', people.mine);
 router.post('/people/link',people.pair);
 router.startPeopleSync=people.start;
