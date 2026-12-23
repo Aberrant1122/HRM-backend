@@ -79,12 +79,19 @@ module.exports={review,match,eligible,connector,startReview}
 function binding(user,key){
  return crypto.createHmac('sha256',key).update(JSON.stringify([String(user.id),normalize(user.email),user.resetToken,Number(user.sessionVersion||0)])).digest('hex')
 }
+// HRM signs the current identity only after an admin has checked the separate
+// owner pairing and the exact work address. Email and session changes revoke it.
+function confirmation(u,address,key){
+ return crypto.createHmac('sha256',key).update(JSON.stringify(['work-address',String(u.id),normalize(u.email),normalize(address),u.role,u.sessionVersion])).digest('hex')
+}
 async function enter(m,receipt,key){
  const deny=()=>{throw Error('Sign in through HRM')}
  if(!receipt?.id||!receipt.address||!key)deny()
  return m.User.sequelize.transaction(async transaction=>{
   const u=await m.User.scope('withSensitiveData').findByPk(receipt.id,{transaction,lock:transaction.LOCK.UPDATE})
-  if(!u||u.role!=='employee'||normalize(u.email)!==normalize(receipt.address))deny()
+  if(!u||u.role!=='employee')deny()
+  if(normalize(u.email)!==normalize(receipt.address)&&
+     (u.status!=='active'||receipt.confirmation!==confirmation(u,receipt.address,key)))deny()
   if(u.status!=='active'){
    if(u.status!=='inactive'||u.lastLogin||u.passwordChangedAt||!u.resetToken||
      !(new Date(u.resetTokenExpiry).getTime()>Date.now())||binding(u,key)!==receipt.proof)deny()
@@ -119,9 +126,16 @@ function routes(m,refresh,ask=connector()){
   if(!Number.isSafeInteger(id)||id<1)return res.sendStatus(400)
   try{
    if(req.method==='GET')return res.json(await ask('status',{id:String(id)}))
-   const user=await m.User.findByPk(id,{attributes:['id','email','role','status','lastLogin','passwordChangedAt'],
+   const user=await m.User.findByPk(id,{attributes:['id','email','role','status','lastLogin','passwordChangedAt','sessionVersion'],
     include:[{model:m.UserInfo,as:'userInfo',attributes:['department'],required:false}]})
    if(!user||match([user],user.email)!=='verified'||!await eligible(m,id))return res.sendStatus(409)
+   if(req.body?.action==='verify'){
+    const address=normalize(req.body.address)
+    if(!address||address.length>254)return res.sendStatus(400)
+    const result=await ask('verify',{id:String(id),address,actor:String(req.user.id),confirmation:confirmation(user,address,key)})
+    return res.json({result:result.result})
+   }
+   if(req.body?.action!=='invite')return res.sendStatus(400)
    const result=await ask('invite',{id:String(id),address:normalize(user.email),actor:String(req.user.id)})
    void refresh()
    return res.json({result:result.result})
@@ -139,4 +153,4 @@ async function onboard(id,email,resetToken,actor,ask=connector()){
   return result.result==='invited'?'sales_invited':'sales_review'
  }catch{return 'sales_review'}
 }
-Object.assign(module.exports,{enter,routes,onboard,binding,sales,ready})
+Object.assign(module.exports,{enter,routes,onboard,binding,sales,ready,confirmation})
