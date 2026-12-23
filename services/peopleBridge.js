@@ -79,7 +79,7 @@ function bridge(models, env=process.env, send=fetch){
   res.json({asOf:snapshotAt||null,state:!fresh?'unavailable':totals.has(String(req.user.id))?'linked':'unlinked',
             totals:fresh?totals.get(String(req.user.id)):undefined})
  }
- function start(){if(configured){void sync();setInterval(sync,300000).unref()}}
+ function start(){if(configured){require('./peopleAccess').startReview(models);void sync();setInterval(sync,300000).unref()}}
  return {start,sync,mine,pair}
 }
 module.exports={bridge,snapshot}
