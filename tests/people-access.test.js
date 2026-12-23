@@ -39,3 +39,14 @@ test('one verified pending hire can activate once, while a reset invalidates the
  assert.equal(result.user.role,'employee');assert.equal(row.resetToken,null);assert.equal(row.status,'active')
  assert.equal(require('jsonwebtoken').verify(result.token,key).id,7)
 })
+test('a separately confirmed work address is specific to the employee and current session version',async()=>{
+ const {confirmation}=require('../services/peopleAccess')
+ const row={...agent,sessionVersion:5},key='synthetic-long-test-only-sample-value'
+ const m={User:{scope:()=>({findByPk:async()=>row}),sequelize:{transaction:async f=>f({LOCK:{UPDATE:true}})}},EmploymentPeriod:{findAll:async()=>[]},OffboardingCase:{findOne:async()=>null}}
+ const r={id:'7',address:'alternate@example.invalid'}
+ await assert.rejects(()=>enter(m,r,key))
+ r.confirmation=confirmation(row,r.address,key)
+ assert.equal((await enter(m,r,key)).user.id,7)
+ row.sessionVersion++
+ await assert.rejects(()=>enter(m,r,key))
+})
